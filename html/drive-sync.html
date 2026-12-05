@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>雲端同步與檔案總管 Councildex</title>
+    <link rel="stylesheet" href="../css/core/dark-theme.css" />
+    <link rel="stylesheet" href="../css/core/progress-bar.css" />
+    <link rel="stylesheet" href="../css/core/layout-shared.css" />
+    <link rel="stylesheet" href="../css/views/drive-sync.css" />
+    <meta name="theme-color" content="#0f1218" />
+    <link rel="manifest" href="../manifest.json" />
+</head>
+
+<body>
+    <div id="header-mount"></div>
+
+    <main class="cdx-container">
+        <section class="cdx-sync-hero">
+            <div class="cdx-sync-head">
+                <div>
+                    <h1 class="cdx-sync-title">雲端同步與檔案總管</h1>
+                    <p class="cdx-sync-subtitle">檢視 GAS 端點連線狀態、本地暫存與待同步佇列，並管理議會雲端硬碟會議檔案連結。</p>
+                </div>
+
+                <div class="cdx-sync-actions">
+                    <button type="button" class="cdx-btn-secondary" data-action="test-ping">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <span>測試連線</span>
+                    </button>
+
+                    <button type="button" class="cdx-btn-primary" data-action="flush-queue">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12a9 9 0 0 0-15.5-6.36L3 8"></path>
+                            <polyline points="3 3 3 8 8 8"></polyline>
+                            <path d="M3 12a9 9 0 0 0 15.5 6.36L21 16"></path>
+                            <polyline points="21 21 21 16 16 16"></polyline>
+                        </svg>
+                        <span>立即補送佇列</span>
+                    </button>
+
+                    <button type="button" class="cdx-btn-danger" data-action="clear-cache">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                            <path d="M10 11v6"></path>
+                            <path d="M14 11v6"></path>
+                        </svg>
+                        <span>清除本機暫存</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="cdx-sync-stats">
+                <div class="cdx-metric-card">
+                    <div class="cdx-metric-label">GAS 端點狀態</div>
+                    <div class="cdx-metric-value" data-endpoint-status>檢查中...</div>
+                    <div class="cdx-metric-note" data-endpoint-url></div>
+                </div>
+
+                <div class="cdx-metric-card">
+                    <div class="cdx-metric-label">待同步佇列數量</div>
+                    <div class="cdx-metric-value" data-queue-count>0</div>
+                    <div class="cdx-metric-note">離線或寫入失敗的變更會暫存於此</div>
+                </div>
+
+                <div class="cdx-metric-card">
+                    <div class="cdx-metric-label">最近操作回饋</div>
+                    <div class="cdx-metric-value cdx-metric-value--sm" data-last-log>尚未執行操作</div>
+                    <div class="cdx-metric-note" data-last-time>—</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="cdx-sync-panels">
+            <div class="cdx-panel-card">
+                <div class="cdx-panel-header">
+                    <h2 class="cdx-panel-title">待同步佇列明細</h2>
+                    <span class="cdx-panel-badge" data-queue-badge>0 筆</span>
+                </div>
+                <div class="cdx-queue-list" data-queue-list aria-live="polite"></div>
+            </div>
+
+            <div class="cdx-panel-card">
+                <div class="cdx-panel-header">
+                    <h2 class="cdx-panel-title">議會雲端硬碟檔案與資料夾</h2>
+                    <button type="button" class="cdx-btn-secondary" data-action="add-drive-link">新增檔案連結</button>
+                </div>
+                <p class="cdx-panel-desc">整理大會與常務委員會的議事錄文件、簽到表與雲端硬碟資料夾連結，方便快速查閱。</p>
+
+                <form class="cdx-drive-form is-hidden" data-drive-form>
+                    <input type="text" class="cdx-input" name="name" placeholder="檔案或資料夾名稱（例如：第 114 學年度第 1 次大會資料夾）"
+                        required />
+                    <select class="cdx-select" name="category"></select>
+                    <input type="url" class="cdx-input" name="url" placeholder="https://drive.google.com/..."
+                        required />
+                    <div class="cdx-drive-form-actions">
+                        <button type="button" class="cdx-btn-secondary" data-action="cancel-drive-link">取消</button>
+                        <button type="submit" class="cdx-btn-primary">加入清單</button>
+                    </div>
+                </form>
+
+                <div class="cdx-drive-list" data-drive-list></div>
+            </div>
+        </section>
+    </main>
+
+    <script src="../js/core/loading-bar.js"></script>
+    <script src="../js/core/layout-loader.js"></script>
+    <script src="../js/core/cache-store.js"></script>
+    <script src="../js/core/minutes-status.js"></script>
+    <script src="../js/core/meeting-types.js"></script>
+    <script src="../js/core/permission.js"></script>
+    <script src="../js/core/gas-sync.js"></script>
+    <script src="../js/pages/drive-sync.page.js"></script>
+</body>
+
+</html>

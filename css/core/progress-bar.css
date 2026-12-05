@@ -1,0 +1,58 @@
+/* 抬頭底緣浮動載入進度條：不撐開版面、不推擠下方內容、不放頁面最底端 */
+.cdx-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: block;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  background-color: transparent;
+  opacity: 0;
+  transition: opacity 0.24s ease, background-color 0.2s ease;
+  pointer-events: none;
+}
+
+.cdx-progress-track.is-active {
+  opacity: 1;
+  background-color: rgba(56, 189, 248, 0.16);
+}
+
+.cdx-progress-bar {
+  position: absolute;
+  top: 0;
+  left: -40%;
+  width: 40%;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, #3b82f6 0%, #22d3ee 55%, #a5f3fc 100%);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.75);
+  transition: width 0.22s ease, left 0.22s ease, opacity 0.25s ease;
+}
+
+.cdx-progress-track.is-active .cdx-progress-bar {
+  animation: cdx-progress-slide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.cdx-progress-track.is-determinate .cdx-progress-bar {
+  animation: none;
+  left: 0;
+}
+
+.cdx-progress-track.is-done {
+  opacity: 0;
+}
+
+@keyframes cdx-progress-slide {
+  0% {
+    left: -40%;
+  }
+  50% {
+    left: 48%;
+  }
+  100% {
+    left: 105%;
+  }
+}

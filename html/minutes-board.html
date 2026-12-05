@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>議事錄分配看板 Councildex</title>
+    <link rel="stylesheet" href="../css/core/dark-theme.css" />
+    <link rel="stylesheet" href="../css/core/progress-bar.css" />
+    <link rel="stylesheet" href="../css/core/layout-shared.css" />
+    <link rel="stylesheet" href="../css/views/minutes-board.css" />
+    <meta name="theme-color" content="#0f1218" />
+    <link rel="manifest" href="../manifest.json" />
+</head>
+
+<body>
+    <div id="header-mount"></div>
+
+    <main class="cdx-container">
+        <section class="cdx-board-hero">
+            <div class="cdx-board-head">
+                <div>
+                    <h1 class="cdx-board-title">議事錄分配與製作進度</h1>
+                    <p class="cdx-board-subtitle">即時檢視各場次議事錄負責人、會議類型與五階段進度，變更會先更新暫存並排入雲端同步佇列。</p>
+                </div>
+
+                <div class="cdx-board-toolbar">
+                    <label class="cdx-sr-only" for="type-filter">依會議類型篩選</label>
+                    <select id="type-filter" class="cdx-select" data-filter-type>
+                        <option value="ALL">全部類型</option>
+                    </select>
+
+                    <label class="cdx-sr-only" for="status-filter">依狀態篩選</label>
+                    <select id="status-filter" class="cdx-select" data-filter-status>
+                        <option value="ALL">全部狀態</option>
+                    </select>
+
+                    <label class="cdx-sr-only" for="search-input">搜尋議事錄或承辦人</label>
+                    <input id="search-input" type="search" class="cdx-input" placeholder="搜尋會議名稱或承辦人..."
+                        data-filter-keyword />
+
+                    <button type="button" class="cdx-btn-secondary" data-action="toggle-org-panel">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                            <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                            <path d="M6.5 10v7.5h7.5"></path>
+                        </svg>
+                        <span>組織架構</span>
+                    </button>
+
+                    <button type="button" class="cdx-btn-primary" data-action="add-demo-item">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>新增議事錄</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="cdx-org-drawer is-hidden" data-org-panel>
+                <div class="cdx-org-head">
+                    <div>
+                        <h2 class="cdx-org-title">議會組織架構設定</h2>
+                        <p class="cdx-org-desc">自訂組織單位（例如：秘書處、議事組等），啟用中的單位會自動加入承辦人快選清單。</p>
+                    </div>
+                    <button type="button" class="cdx-btn-secondary" data-action="reset-org-units">還原預設</button>
+                </div>
+
+                <form class="cdx-org-form" data-org-form>
+                    <input type="text" class="cdx-input" name="unitName" placeholder="輸入組織名稱（例如：秘書處）" required />
+                    <input type="text" class="cdx-input" name="unitCode" placeholder="代碼（選填，例如：SEC）" />
+                    <button type="submit" class="cdx-btn-primary">新增單位</button>
+                </form>
+
+                <div class="cdx-org-list" data-org-list></div>
+            </div>
+
+            <div class="cdx-status-summary" data-status-summary></div>
+        </section>
+
+        <section class="cdx-board-list" data-minutes-list aria-live="polite"></section>
+    </main>
+
+    <datalist id="assignee-candidates"></datalist>
+
+    <script src="../js/core/loading-bar.js"></script>
+    <script src="../js/core/layout-loader.js"></script>
+    <script src="../js/core/cache-store.js"></script>
+    <script src="../js/core/minutes-status.js"></script>
+    <script src="../js/core/meeting-types.js"></script>
+    <script src="../js/core/org-structure.js"></script>
+    <script src="../js/core/permission.js"></script>
+    <script src="../js/core/gas-sync.js"></script>
+    <script src="../js/pages/minutes-board.page.js"></script>
+</body>
+
+</html>

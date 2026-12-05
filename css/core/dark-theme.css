@@ -1,0 +1,90 @@
+/* Councildex 核心暗色系變數與基礎樣式 */
+:root {
+  --bg-app: #0f1115;
+  --bg-elevated: #161a22;
+  --bg-panel: #1e2430;
+  --bg-hover: #252c3b;
+  --bg-input: #12151c;
+
+  --text-primary: #e6eaf2;
+  --text-secondary: #9aa4b2;
+  --text-muted: #6c7686;
+
+  --border-subtle: #283040;
+  --border-strong: #374257;
+
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #2563eb;
+  --accent-cyan: #22d3ee;
+
+  --status-todo: #ef4444;
+  --status-doing: #f59e0b;
+  --status-internal: #38bdf8;
+  --status-confirmed: #a855f7;
+  --status-external: #22c55e;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent-cyan);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-app);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4b5873;
+}
+
+html {
+  scrollbar-gutter: stable;
+}

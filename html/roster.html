@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>議員名單與分工 Councildex</title>
+    <link rel="stylesheet" href="../css/core/dark-theme.css" />
+    <link rel="stylesheet" href="../css/core/progress-bar.css" />
+    <link rel="stylesheet" href="../css/core/layout-shared.css" />
+    <link rel="stylesheet" href="../css/views/roster.css" />
+    <meta name="theme-color" content="#0f1218" />
+    <link rel="manifest" href="../manifest.json" />
+</head>
+
+<body>
+    <div id="header-mount"></div>
+
+    <main class="cdx-container">
+        <section class="cdx-roster-hero">
+            <div class="cdx-roster-head">
+                <div>
+                    <h1 class="cdx-roster-title">議員名單與議事承辦分工</h1>
+                    <p class="cdx-roster-subtitle">檢視議員與秘書所屬處室、兼任分工與議事承辦配置，並依目前身分權限控管編輯操作。</p>
+                </div>
+
+                <div class="cdx-roster-toolbar">
+                    <label class="cdx-sr-only" for="role-switcher">切換檢視身分</label>
+                    <select id="role-switcher" class="cdx-select" data-role-switcher aria-label="切換檢視身分"></select>
+
+                    <label class="cdx-sr-only" for="group-filter">依人員分區篩選</label>
+                    <select id="group-filter" class="cdx-select" data-filter-group>
+                        <option value="ALL">全部分區（議員 秘書）</option>
+                        <option value="SENATOR">議員分區</option>
+                        <option value="SECRETARY">秘書分區</option>
+                    </select>
+
+                    <label class="cdx-sr-only" for="committee-filter">依處室篩選</label>
+                    <select id="committee-filter" class="cdx-select" data-filter-committee>
+                        <option value="ALL">全部處室</option>
+                    </select>
+
+                    <label class="cdx-sr-only" for="roster-search">搜尋姓名、處室、兼任或職稱</label>
+                    <input id="roster-search" type="search" class="cdx-input" placeholder="搜尋姓名、處室、兼任或職稱..."
+                        data-filter-keyword />
+
+                    <button type="button" class="cdx-btn-primary" data-action="toggle-create-form">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>新增成員</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="cdx-roster-meta-bar">
+                <span class="cdx-permission-note" data-permission-hint></span>
+                <span class="cdx-roster-total" data-roster-count>顯示 0 / 0 位成員</span>
+            </div>
+        </section>
+
+        <section class="cdx-create-panel is-hidden" data-create-panel>
+            <h2 class="cdx-section-title">新增議會成員與承辦分工</h2>
+            <form class="cdx-form-grid" data-create-form>
+                <div class="cdx-form-field">
+                    <label class="cdx-form-label" for="new-member-name">姓名</label>
+                    <input id="new-member-name" type="text" class="cdx-input" name="name" placeholder="例如：王小明"
+                        required />
+                </div>
+                <div class="cdx-form-field">
+                    <label class="cdx-form-label" for="new-member-group">人員分區</label>
+                    <select id="new-member-group" class="cdx-select" name="memberGroup">
+                        <option value="SENATOR">議員</option>
+                        <option value="SECRETARY">秘書</option>
+                    </select>
+                </div>
+                <div class="cdx-form-field">
+                    <label class="cdx-form-label" for="new-member-dept">系級 選區</label>
+                    <input id="new-member-dept" type="text" class="cdx-input" name="department" placeholder="例如：政治系三年級"
+                        required />
+                </div>
+                <div class="cdx-form-field">
+                    <label class="cdx-form-label" for="new-member-committee">主屬處室</label>
+                    <select id="new-member-committee" class="cdx-select" name="committee"></select>
+                </div>
+                <div class="cdx-form-field">
+                    <label class="cdx-form-label" for="new-member-title">主職稱 分工</label>
+                    <input id="new-member-title" type="text" class="cdx-input" name="roleTitle" placeholder="例如：議事組幹事"
+                        required />
+                </div>
+                <div class="cdx-form-field">
+                    <label class="cdx-form-label" for="new-member-concurrent">兼任處室／職務（選填，多項可用全形空格或逗號分隔）</label>
+                    <input id="new-member-concurrent" type="text" class="cdx-input" name="concurrentText"
+                        list="concurrent-candidates" placeholder="例如：秘書處 法規與章程委員會" />
+                    <div class="cdx-chip-row" data-concurrent-chips="create"></div>
+                </div>
+                <div class="cdx-form-actions">
+                    <button type="button" class="cdx-btn-secondary" data-action="cancel-create">取消</button>
+                    <button type="submit" class="cdx-btn-primary">儲存成員</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="cdx-roster-sections" data-roster-list aria-live="polite"></section>
+    </main>
+
+    <datalist id="concurrent-candidates"></datalist>
+
+    <script src="../js/core/loading-bar.js"></script>
+    <script src="../js/core/layout-loader.js"></script>
+    <script src="../js/core/cache-store.js"></script>
+    <script src="../js/core/minutes-status.js"></script>
+    <script src="../js/core/meeting-types.js"></script>
+    <script src="../js/core/org-structure.js"></script>
+    <script src="../js/core/permission.js"></script>
+    <script src="../js/core/gas-sync.js"></script>
+    <script src="../js/pages/roster.page.js"></script>
+</body>
+
+</html>
