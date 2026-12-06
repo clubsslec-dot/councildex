@@ -42,14 +42,6 @@
     function getRootPrefix() {
         const pathname = String(global.location && global.location.pathname ? global.location.pathname : "");
         return pathname.includes("/html/") ? "../" : "./";
-        if ("serviceWorker" in navigator) {
-            window.addEventListener("load", () => {
-                const swPath = `${getRootPrefix()}sw.js`;
-                navigator.serviceWorker.register(swPath).catch(() => {
-                    // 忽略本機非安全來源或註冊失敗
-                });
-            });
-        }
     }
 
     function detectCurrentPageKey() {

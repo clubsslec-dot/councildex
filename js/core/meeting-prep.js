@@ -4,7 +4,8 @@
 
   const STORAGE_KEY = "meeting_prep_workflow_v2";
   const MINUTES_CACHE_KEY = "minutes_board_items";
-  const GAS_ACTION = "saveMeetingPrepWorkflow";
+  const GAS_GET_ACTION = "getMeetingPrepWorkflow";
+  const GAS_SAVE_ACTION = "saveMeetingPrepWorkflow";
   const EVENT_NAME = "cdx:meeting-prep-changed";
   const FW_SPACE = "\u3000";
 
@@ -175,8 +176,18 @@
     };
   }
 
+  function unwrapStorePayload(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.prepStore && typeof raw.prepStore === "object") return raw.prepStore;
+    if (raw.data && typeof raw.data === "object" && raw.data.prepStore) return raw.data.prepStore;
+    if (raw.data && typeof raw.data === "object" && raw.data.tables) return raw.data;
+    if (raw.tables && typeof raw.tables === "object") return raw;
+    return null;
+  }
+
   function normalizeStore(raw) {
-    const src = raw && typeof raw === "object" ? raw : {};
+    const unwrapped = unwrapStorePayload(raw);
+    const src = unwrapped && typeof unwrapped === "object" ? unwrapped : {};
     const selectedMeetingId = String(src.selectedMeetingId || "AUTO").trim() || "AUTO";
     const tables = {};
     const rawTables = src.tables && typeof src.tables === "object" ? src.tables : {};
@@ -379,14 +390,14 @@
     if (opts.syncGas && global.CdxGasSync && typeof global.CdxGasSync.mutateOptimistic === "function") {
       return global.CdxGasSync.mutateOptimistic({
         cacheKey: STORAGE_KEY,
-        action: GAS_ACTION,
+        action: GAS_SAVE_ACTION,
         payload: { prepStore: cloneStore(store) },
         applyOptimistic: () => cloneStore(store),
         onOptimistic: (optData) => {
           store = normalizeStore(optData);
         },
         onCommitted: (res) => {
-          const committed = res && res.data && res.data.prepStore ? res.data.prepStore : res && res.data;
+          const committed = unwrapStorePayload(res);
           if (committed && typeof committed === "object" && committed.tables) {
             store = normalizeStore(committed);
           }
@@ -396,6 +407,37 @@
       });
     }
     return Promise.resolve(cloneStore(store));
+  }
+
+  async function syncFromGas() {
+    if (!global.CdxGasSync || typeof global.CdxGasSync.loadWithCache !== "function") {
+      return cloneStore(store);
+    }
+    const synced = await global.CdxGasSync.loadWithCache({
+      cacheKey: STORAGE_KEY,
+      action: GAS_GET_ACTION,
+      fallbackData: cloneStore(store),
+      onCached: (cachedVal) => {
+        const parsed = unwrapStorePayload(cachedVal);
+        if (parsed && parsed.tables) {
+          store = normalizeStore(parsed);
+          emitChanged({ data: cloneStore(store), fromCache: true });
+        }
+      },
+      onSynced: (freshVal) => {
+        const parsed = unwrapStorePayload(freshVal);
+        if (parsed && parsed.tables) {
+          store = normalizeStore(parsed);
+          writeLocalStore(store, { source: "gas", pendingSync: false });
+          emitChanged({ data: cloneStore(store), synced: true });
+        }
+      }
+    });
+    const parsedFinal = unwrapStorePayload(synced);
+    if (parsedFinal && parsedFinal.tables) {
+      store = normalizeStore(parsedFinal);
+    }
+    return cloneStore(store);
   }
 
   const boot = readLocalStore();
@@ -480,6 +522,13 @@
     },
     uploadToGas: function () {
       return commitStore(store, { syncGas: true, emit: true });
-    }
+    },
+    syncFromGas: syncFromGas
   };
+
+  if (typeof global.setTimeout === "function") {
+    global.setTimeout(() => {
+      syncFromGas().catch(() => {});
+    }, 0);
+  }
 })(window);
