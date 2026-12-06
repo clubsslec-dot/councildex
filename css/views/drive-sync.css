@@ -9,6 +9,9 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 20px 24px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .cdx-sync-hero {
@@ -24,6 +27,11 @@
   margin-bottom: 18px;
 }
 
+.cdx-sync-head > div:first-child {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
 .cdx-sync-title {
   margin: 0 0 6px;
   font-size: 22px;
@@ -36,6 +44,7 @@
   margin: 0;
   font-size: 14px;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .cdx-panel-desc {
@@ -47,6 +56,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  max-width: 100%;
 }
 
 .cdx-select,
@@ -58,6 +68,9 @@
   background-color: var(--bg-panel);
   color: var(--text-primary);
   font-size: 13px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -78,6 +91,7 @@
 .cdx-btn-danger {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 36px;
   padding: 0 14px;
@@ -85,6 +99,8 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  max-width: 100%;
+  box-sizing: border-box;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -133,6 +149,8 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 14px 16px;
+  min-width: 0;
+  box-sizing: border-box;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -151,6 +169,7 @@
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 
 .cdx-metric-value--sm {
@@ -173,12 +192,14 @@
 
 .cdx-panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding-bottom: 12px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
 }
 
 .cdx-panel-title {
@@ -186,6 +207,7 @@
   font-size: 16px;
   font-weight: 700;
   color: var(--text-primary);
+  min-width: 0;
 }
 
 .cdx-panel-badge {
@@ -196,6 +218,11 @@
   background-color: var(--bg-panel);
   border: 1px solid var(--border-strong);
   color: var(--text-secondary);
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cdx-queue-list,
@@ -203,6 +230,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .cdx-queue-item,
@@ -211,6 +239,9 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 12px 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   transition: border-color 0.15s ease;
 }
 
@@ -222,10 +253,12 @@
 .cdx-queue-top,
 .cdx-drive-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-bottom: 6px;
+  min-width: 0;
 }
 
 .cdx-queue-action,
@@ -233,6 +266,8 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cdx-drive-tag {
@@ -243,13 +278,15 @@
   background-color: rgba(59, 130, 246, 0.12);
   border: 1px solid rgba(59, 130, 246, 0.32);
   color: var(--accent-cyan);
+  flex-shrink: 0;
 }
 
 .cdx-queue-meta,
 .cdx-drive-meta {
   font-size: 12px;
   color: var(--text-muted);
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .cdx-drive-link {
@@ -276,10 +313,12 @@
   border-radius: var(--radius-md);
   padding: 14px;
   margin-bottom: 14px;
+  min-width: 0;
 }
 
 .cdx-drive-form-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -298,5 +337,34 @@
   .cdx-sync-stats,
   .cdx-sync-panels {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .cdx-sync-hero,
+  .cdx-panel-card {
+    padding: 14px 12px;
+    border-radius: var(--radius-md);
+  }
+
+  .cdx-sync-title {
+    font-size: 19px;
+  }
+
+  .cdx-sync-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .cdx-sync-actions > button {
+    flex: 1 1 auto;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .cdx-metric-card,
+  .cdx-queue-item,
+  .cdx-drive-item {
+    padding: 12px;
   }
 }
