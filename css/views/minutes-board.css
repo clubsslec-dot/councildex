@@ -76,6 +76,23 @@
   border-color: var(--accent-primary);
 }
 
+.cdx-session-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cdx-session-affix {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.cdx-session-input {
+  width: 96px;
+  text-align: center;
+}
+
 .cdx-btn-primary,
 .cdx-btn-secondary {
   display: inline-flex;
@@ -114,6 +131,7 @@
   border-color: var(--accent-cyan);
 }
 
+.cdx-create-drawer,
 .cdx-org-drawer {
   background-color: var(--bg-panel);
   border: 1px solid var(--border-strong);

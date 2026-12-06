@@ -16,6 +16,38 @@
     return endpointUrl;
   }
 
+  function normalizeDateString(rawDate) {
+    if (!rawDate) return "";
+    if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+      const y = rawDate.getFullYear();
+      const m = String(rawDate.getMonth() + 1).padStart(2, "0");
+      const d = String(rawDate.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    const str = String(rawDate).trim();
+    if (!str) return "";
+    const ymdMatch = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/.exec(str);
+    if (ymdMatch) {
+      const y = ymdMatch[1];
+      const m = String(Number(ymdMatch[2])).padStart(2, "0");
+      const d = String(Number(ymdMatch[3])).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    return str;
+  }
+
+  function sanitizeSyncedData(cacheKey, data) {
+    if (cacheKey !== "minutes_board_items" || !Array.isArray(data)) {
+      return data;
+    }
+    return data.map((row) => {
+      if (!row || typeof row !== "object") return row;
+      return Object.assign({}, row, {
+        meetingDate: normalizeDateString(row.meetingDate)
+      });
+    });
+  }
+
   function updateStatusBadge(text, state = "cache") {
     const badge = document.querySelector("[data-sync-status]");
     if (!badge) return;
@@ -76,12 +108,15 @@
     return json && Object.prototype.hasOwnProperty.call(json, "data") ? json.data : json;
   }
 
-  /**
-   * Stale-While-Revalidate：
-   * 1. 先從暫存讀取並立即呼叫 onCached(cachedRecord)
-   * 2. 啟動抬頭底緣進度條，背景向 GAS 抓最新資料
-   * 3. 成功後寫入暫存並呼叫 onSynced(freshData)
-   */
+  function shouldKeepExistingArray(existingData, incomingData) {
+    return (
+      Array.isArray(existingData) &&
+      existingData.length > 0 &&
+      Array.isArray(incomingData) &&
+      incomingData.length === 0
+    );
+  }
+
   async function loadWithCache(options = {}) {
     const {
       cacheKey,
@@ -96,13 +131,19 @@
     const store = global.CdxCacheStore;
     const loader = global.CdxLoadingBar;
     const cached = store ? store.read(cacheKey) : null;
+    const normalizedCachedData =
+      cached && cached.data !== undefined && cached.data !== null
+        ? sanitizeSyncedData(cacheKey, cached.data)
+        : null;
+    const hasCachedData = Boolean(normalizedCachedData !== null);
 
-    if (cached && cached.data !== undefined && typeof onCached === "function") {
-      onCached(cached.data, cached);
-      updateStatusBadge("暫存已載入 · 同步中", "syncing");
+    if (hasCachedData && typeof onCached === "function") {
+      onCached(normalizedCachedData, Object.assign({}, cached, { data: normalizedCachedData }));
+      updateStatusBadge("暫存已載入 · 背景同步中", "syncing");
     } else if (fallbackData !== null && typeof onCached === "function") {
-      onCached(fallbackData, { data: fallbackData, source: "fallback", pendingSync: false });
-      updateStatusBadge("本機示範資料", "demo");
+      const normalizedFallback = sanitizeSyncedData(cacheKey, fallbackData);
+      onCached(normalizedFallback, { data: normalizedFallback, source: "fallback", pendingSync: false });
+      updateStatusBadge("本機示範資料 · 背景同步中", "demo");
     } else {
       updateStatusBadge("載入中...", "syncing");
     }
@@ -110,40 +151,50 @@
     if (loader) loader.start();
 
     try {
-      const freshData = await remoteFetch(action, params);
-      if (store) {
-        store.write(cacheKey, freshData, { source: "gas", pendingSync: false });
+      const rawFreshData = await remoteFetch(action, params);
+      const freshData = sanitizeSyncedData(cacheKey, rawFreshData);
+      const existingData = hasCachedData
+        ? normalizedCachedData
+        : fallbackData !== null
+          ? sanitizeSyncedData(cacheKey, fallbackData)
+          : null;
+      const effectiveData =
+        freshData === null || freshData === undefined || shouldKeepExistingArray(existingData, freshData)
+          ? existingData
+          : freshData;
+
+      if (store && effectiveData !== undefined && effectiveData !== null) {
+        const shouldMarkGas = effectiveData === freshData;
+        store.write(cacheKey, effectiveData, {
+          source: shouldMarkGas ? "gas" : cached ? cached.source || "cache" : "fallback",
+          pendingSync: false
+        });
       }
+
       updateStatusBadge("雲端已同步", "synced");
-      if (typeof onSynced === "function") {
-        onSynced(freshData);
+      if (typeof onSynced === "function" && effectiveData !== undefined && effectiveData !== null) {
+        onSynced(effectiveData);
       }
       if (store && store.getQueue().length > 0) {
         flushQueue();
       }
-      return freshData;
+      return effectiveData;
     } catch (err) {
-      const hasLocal = Boolean(cached && cached.data !== undefined) || fallbackData !== null;
+      const hasLocal = hasCachedData || fallbackData !== null;
       if (err && err.message === "GAS_ENDPOINT_NOT_CONFIGURED") {
         updateStatusBadge(hasLocal ? "暫存模式（未綁定 GAS）" : "未綁定 GAS", "cache");
       } else {
-        updateStatusBadge(hasLocal ? "沿用暫存（同步失敗）" : "同步失敗", "error");
+        updateStatusBadge(hasLocal ? "沿用暫存（背景同步失敗）" : "同步失敗", "error");
       }
       if (typeof onError === "function") {
         onError(err);
       }
-      return cached ? cached.data : fallbackData;
+      return hasCachedData ? normalizedCachedData : fallbackData;
     } finally {
       if (loader) loader.done();
     }
   }
 
-  /**
-   * 樂觀寫入：
-   * 1. 立即更新本地暫存並觸發 onOptimistic(nextData)
-   * 2. 將變更放入待同步佇列，嘗試送往 GAS
-   * 3. 成功則移出佇列；失敗則保留佇列供後續重試
-   */
   async function mutateOptimistic(options = {}) {
     const {
       cacheKey,
@@ -158,11 +209,12 @@
     const store = global.CdxCacheStore;
     const loader = global.CdxLoadingBar;
     const currentRecord = store ? store.read(cacheKey) : null;
-    const currentData = currentRecord ? currentRecord.data : null;
+    const currentData = currentRecord ? sanitizeSyncedData(cacheKey, currentRecord.data) : null;
 
-    const nextData = typeof applyOptimistic === "function"
+    const rawNextData = typeof applyOptimistic === "function"
       ? applyOptimistic(currentData, payload)
       : currentData;
+    const nextData = sanitizeSyncedData(cacheKey, rawNextData);
 
     if (store && nextData !== undefined) {
       store.write(cacheKey, nextData, { source: "optimistic", pendingSync: true });

@@ -1,5 +1,5 @@
 /* Councildex Service Worker（靜態資源快取與離線保底） */
-const CACHE_NAME = "councildex-static-v1";
+const CACHE_NAME = "councildex-static-v2";
 
 const STATIC_ASSETS = [
   "./",
@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
   "./js/core/cache-store.js",
   "./js/core/minutes-status.js",
   "./js/core/meeting-types.js",
+  "./js/core/org-structure.js",
   "./js/core/permission.js",
   "./js/core/gas-sync.js",
   "./js/pages/index.page.js",

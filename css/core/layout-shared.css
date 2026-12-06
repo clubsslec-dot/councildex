@@ -1,9 +1,15 @@
 /* 共用抬頭與主容器版面 */
+:root {
+  --cdx-header-height: 56px;
+}
+
 .cdx-header {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 40;
-  background-color: rgba(22, 26, 34, 0.94);
+  background-color: rgba(22, 26, 34, 0.96);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -131,6 +137,10 @@
   text-decoration: none;
 }
 
+body {
+  padding-top: calc(var(--cdx-header-height) + 4px);
+}
+
 .cdx-container {
   max-width: 1280px;
   margin: 0 auto;
@@ -138,11 +148,60 @@
 }
 
 @media (max-width: 860px) {
+  :root {
+    --cdx-header-height: 96px;
+  }
+
   .cdx-header-inner {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand actions"
+      "nav nav";
+    padding: 8px 12px 0;
+    gap: 6px 10px;
+    min-height: 0;
+  }
+
+  .cdx-brand {
+    grid-area: brand;
+    padding: 2px 4px;
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .cdx-header-actions {
+    grid-area: actions;
+    gap: 6px;
   }
 
   .cdx-sync-badge {
-    max-width: 110px;
+    max-width: 108px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .cdx-btn-ghost {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .cdx-nav {
+    grid-area: nav;
+    justify-self: stretch;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 4px 2px 8px;
+    border-top: 1px solid var(--border-subtle);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cdx-nav-link {
+    padding: 5px 10px;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  .cdx-container {
+    padding: 18px 14px 44px;
   }
 }

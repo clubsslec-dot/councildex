@@ -88,6 +88,10 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.cdx-detail-head {
+  align-items: center;
+}
+
 .cdx-section-title {
   margin: 0;
   font-size: 17px;
@@ -115,6 +119,41 @@
   font-size: 14px;
   font-weight: 700;
   color: var(--text-primary);
+}
+
+.cdx-cal-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cdx-cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.cdx-cal-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.cdx-cal-legend-swatch.is-done {
+  background-color: #22c55e;
+}
+
+.cdx-cal-legend-swatch.is-pending {
+  background-color: #f59e0b;
 }
 
 .cdx-cal-weekdays {
@@ -172,6 +211,14 @@
   background-color: rgba(59, 130, 246, 0.14);
 }
 
+.cdx-cal-cell.has-event-done {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.cdx-cal-cell.has-event-pending {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
 .cdx-cal-day-num {
   font-size: 12px;
   font-weight: 700;
@@ -187,7 +234,7 @@
 .cdx-cal-tag {
   font-size: 11px;
   line-height: 1.3;
-  padding: 2px 5px;
+  padding: 2px 6px;
   border-radius: var(--radius-sm);
   white-space: nowrap;
   overflow: hidden;
@@ -196,9 +243,37 @@
   color: var(--text-primary);
 }
 
-.cdx-cal-tag.is-committee {
-  background-color: rgba(20, 184, 166, 0.16);
-  color: #99f6e4;
+.cdx-cal-tag.is-done {
+  background-color: rgba(34, 197, 94, 0.2);
+  border-left: 3px solid #22c55e;
+  color: #bbf7d0;
+}
+
+.cdx-cal-tag.is-pending {
+  background-color: rgba(245, 158, 11, 0.2);
+  border-left: 3px solid #f59e0b;
+  color: #fde68a;
+}
+
+.cdx-cal-mobile-dots {
+  display: none;
+}
+
+.cdx-cal-mobile-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.cdx-cal-mobile-dot.is-done {
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.24);
+}
+
+.cdx-cal-mobile-dot.is-pending {
+  background-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.24);
 }
 
 .cdx-agenda-list,
@@ -389,9 +464,65 @@
 }
 
 @media (max-width: 640px) {
+  .cdx-home-hero,
+  .cdx-section-card {
+    padding: 14px 12px;
+  }
+
   .cdx-home-kpis,
   .cdx-lifecycle-grid,
   .cdx-type-form {
     grid-template-columns: 1fr;
+  }
+
+  .cdx-cal-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .cdx-cal-month-label {
+    min-width: auto;
+    font-size: 13px;
+  }
+
+  .cdx-cal-weekdays,
+  .cdx-cal-grid {
+    gap: 4px;
+  }
+
+  .cdx-cal-cell {
+    min-height: 46px;
+    padding: 5px 3px;
+    border-radius: var(--radius-sm);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cdx-cal-cell.has-event-done {
+    background-color: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.65);
+  }
+
+  .cdx-cal-cell.has-event-pending {
+    background-color: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.72);
+  }
+
+  .cdx-cal-day-num {
+    font-size: 12px;
+    line-height: 1.1;
+  }
+
+  .cdx-cal-dots {
+    display: none;
+  }
+
+  .cdx-cal-mobile-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 10px;
   }
 }

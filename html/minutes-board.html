@@ -20,8 +20,8 @@
         <section class="cdx-board-hero">
             <div class="cdx-board-head">
                 <div>
-                    <h1 class="cdx-board-title">議事錄分配與製作進度</h1>
-                    <p class="cdx-board-subtitle">即時檢視各場次議事錄負責人、會議類型與五階段進度，變更會先更新暫存並排入雲端同步佇列。</p>
+                    <h1 class="cdx-board-title">第 15 屆議事錄分配與製作進度</h1>
+                    <p class="cdx-board-subtitle">即時檢視各場次議事錄負責人、會議類型與五階段進度，變更會先更新暫存，並排入雲端同步佇列</p>
                 </div>
 
                 <div class="cdx-board-toolbar">
@@ -50,7 +50,7 @@
                         <span>組織架構</span>
                     </button>
 
-                    <button type="button" class="cdx-btn-primary" data-action="add-demo-item">
+                    <button type="button" class="cdx-btn-primary" data-action="toggle-create-panel">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
                             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -61,18 +61,82 @@
                 </div>
             </div>
 
+            <div class="cdx-create-drawer is-hidden" data-create-panel>
+                <div class="cdx-org-head">
+                    <div>
+                        <h2 class="cdx-org-title">新增第 15 屆議事錄</h2>
+                        <p class="cdx-org-desc">可直接設定次數、單日或多日（非連續）會議日期、會議類型、製作狀態與承辦人，建立後立即更新看板與雲端佇列</p>
+                    </div>
+                    <button type="button" class="cdx-btn-secondary" data-action="cancel-create">關閉</button>
+                </div>
+
+                <form class="cdx-edit-grid" data-create-form>
+                    <div class="cdx-edit-field">
+                        <label class="cdx-edit-label" for="create-session-no">會議次數</label>
+                        <div class="cdx-session-inline">
+                            <span class="cdx-session-affix">第</span>
+                            <input id="create-session-no" type="number" class="cdx-input cdx-session-input"
+                                name="sessionNo" min="1" step="1" value="1" required data-create-session-no />
+                            <span class="cdx-session-affix">次</span>
+                        </div>
+                    </div>
+
+                    <div class="cdx-edit-field">
+                        <label class="cdx-edit-label" for="create-title">會議名稱</label>
+                        <input id="create-title" type="text" class="cdx-input" name="title"
+                            placeholder="例如：第 15 屆第 6 次定期會議" required />
+                    </div>
+
+                    <div class="cdx-edit-field">
+                        <label class="cdx-edit-label" for="create-type">會議類型</label>
+                        <select id="create-type" class="cdx-select" name="meetingType" data-create-type></select>
+                    </div>
+
+                    <div class="cdx-edit-field">
+                        <label class="cdx-edit-label" for="create-status">製作狀態</label>
+                        <select id="create-status" class="cdx-select" name="status" data-create-status></select>
+                    </div>
+
+                    <div class="cdx-edit-field">
+                        <label class="cdx-edit-label" for="create-date">會議日期（支援多日、非連續，輸入 YYYY-MM-DD 後可按「加入日期」）</label>
+                        <div style="display: flex; gap: 6px; align-items: center;">
+                            <input id="create-date" type="text" class="cdx-input" name="meetingDate" inputmode="numeric"
+                                placeholder="例如：2026-12-06" style="flex: 1;" data-create-date />
+                            <button type="button" class="cdx-chip-btn" data-create-add-date>加入日期</button>
+                            <button type="button" class="cdx-chip-btn" data-create-today>今天</button>
+                        </div>
+                        <div class="cdx-chip-row" data-create-date-chips></div>
+                    </div>
+
+                    <div class="cdx-edit-field">
+                        <label class="cdx-edit-label" for="create-assignee">承辦人，可選取或自行輸入</label>
+                        <input id="create-assignee" type="text" class="cdx-input" name="assignee"
+                            list="assignee-candidates" placeholder="輸入或從下方選取承辦人" data-create-assignee />
+                        <div class="cdx-chip-row" data-create-assignee-chips></div>
+                    </div>
+
+                    <div class="cdx-edit-field--full cdx-minute-controls">
+                        <span class="cdx-minute-meta">屆別：第 15 屆學生議會</span>
+                        <div class="cdx-minute-actions">
+                            <button type="button" class="cdx-btn-secondary" data-action="cancel-create">取消</button>
+                            <button type="submit" class="cdx-btn-primary">確認新增</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
             <div class="cdx-org-drawer is-hidden" data-org-panel>
                 <div class="cdx-org-head">
                     <div>
                         <h2 class="cdx-org-title">議會組織架構設定</h2>
-                        <p class="cdx-org-desc">自訂組織單位（例如：秘書處、議事組等），啟用中的單位會自動加入承辦人快選清單。</p>
+                        <p class="cdx-org-desc">管理議會處室與單位設定（承辦人名單會自動帶入各處室人員與兼任處室／正副秘書長／議長人員）</p>
                     </div>
                     <button type="button" class="cdx-btn-secondary" data-action="reset-org-units">還原預設</button>
                 </div>
 
                 <form class="cdx-org-form" data-org-form>
-                    <input type="text" class="cdx-input" name="unitName" placeholder="輸入組織名稱（例如：秘書處）" required />
-                    <input type="text" class="cdx-input" name="unitCode" placeholder="代碼（選填，例如：SEC）" />
+                    <input type="text" class="cdx-input" name="unitName" placeholder="輸入處室名稱，例如：秘書處" required />
+                    <input type="text" class="cdx-input" name="unitCode" placeholder="代碼（選填），例如：SEC" />
                     <button type="submit" class="cdx-btn-primary">新增單位</button>
                 </form>
 

@@ -1,4 +1,4 @@
-/* 議員名單與分工頁邏輯（支援動態處室、多人兼任、議員／秘書分區與身分權限控管） */
+/* 議員名單與分工頁邏輯：支援動態處室、多人兼任、議員／秘書分區與身分權限控管 */
 (async function () {
   const CACHE_KEY = "council_roster_items";
   const FW_SPACE = "\u3000";
@@ -102,7 +102,21 @@
       );
     }
     if (typeof raw === "string") {
-      const parts = raw
+      const trimmed = raw.trim();
+      if (!trimmed) return [];
+      if (trimmed.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            return Array.from(
+              new Set(parsed.map((item) => cleanFwText(item)).filter(Boolean))
+            );
+          }
+        } catch (_err) {
+          // 無法以 JSON 解析時退回一般字串分隔
+        }
+      }
+      const parts = trimmed
         .split(/[,，、;；\n]+/)
         .flatMap((chunk) => chunk.split(/\u3000{2,}|\s{2,}/));
       return Array.from(new Set(parts.map((p) => cleanFwText(p)).filter(Boolean)));
@@ -125,7 +139,7 @@
 
   function normalizeMember(raw, idx = 0) {
     const fallbackCommittee = getCommitteeOptions()[0] || "秘書處";
-    const name = cleanFwText(raw && raw.name ? raw.name : `成員${FW_SPACE}${idx + 1}`);
+    const name = cleanFwText(raw && raw.name ? raw.name : `成員${HW_SPACE}${idx + 1}`);
     const department = cleanFwText(raw && raw.department ? raw.department : "未填寫系級");
     const committee = cleanFwText(raw && raw.committee ? raw.committee : fallbackCommittee);
     const roleTitle = cleanFwText(raw && raw.roleTitle ? raw.roleTitle : "未設定");
@@ -243,8 +257,8 @@
     if (hintEl && window.CdxPermission) {
       const role = window.CdxPermission.getRole();
       hintEl.textContent = permitted
-        ? `目前身分「${role.label}」：可新增與編輯議員、秘書名單及兼任分工`
-        : `目前身分「${role.label}」：僅限瀏覽名單${FW_SPACE}如需新增或編輯請切換為「議會同仁」`;
+        ? `目前身分「${role.label}」，可新增與編輯議員、秘書名單及兼任分工`
+        : `目前身分「${role.label}」，僅限瀏覽名單，如需新增或編輯請切換為「議會同仁」`;
     }
   }
 
@@ -324,7 +338,7 @@
           </div>
           <div class="cdx-form-field">
             <label class="cdx-form-label">兼任處室／職務</label>
-            <input type="text" class="cdx-input" name="concurrentText" list="concurrent-candidates" value="${escapeHtml(concurrentText)}" placeholder="可點選下方處室或自行輸入" />
+            <input type="text" class="cdx-input" name="concurrentText" list="concurrent-candidates" value="${escapeHtml(concurrentText)}" placeholder="可點選下方處室，或自行輸入" />
             <div class="cdx-chip-row">${chipsHtml}</div>
           </div>
           <div class="cdx-form-actions">
@@ -610,24 +624,36 @@
     }
   }
 
-  if (window.CdxOrgStructure && typeof window.CdxOrgStructure.syncFromGas === "function") {
-    try {
-      await window.CdxOrgStructure.syncFromGas();
-    } catch (err) {
-      console.warn("同步組織架構失敗，沿用本機快取或預設值:", err);
-    }
-  }
-
   populateRoleSwitcher();
   populateCommitteeSelects();
   updatePermissionUI();
   bindEvents();
 
+  const cachedRoster =
+    window.CdxCacheStore && typeof window.CdxCacheStore.read === "function"
+      ? window.CdxCacheStore.read(CACHE_KEY)
+      : null;
+
+  if (cachedRoster && Array.isArray(cachedRoster.data) && cachedRoster.data.length > 0) {
+    setMembers(cachedRoster.data);
+  } else {
+    setMembers(FALLBACK_ROSTER);
+  }
+
+  if (window.CdxOrgStructure && typeof window.CdxOrgStructure.syncFromGas === "function") {
+    window.CdxOrgStructure.syncFromGas().catch((err) => {
+      console.warn("背景同步組織架構失敗，沿用長期暫存:", err);
+    });
+  }
+
   if (window.CdxGasSync && typeof window.CdxGasSync.loadWithCache === "function") {
     await window.CdxGasSync.loadWithCache({
       cacheKey: CACHE_KEY,
       action: "getRoster",
-      fallbackData: FALLBACK_ROSTER,
+      fallbackData:
+        cachedRoster && Array.isArray(cachedRoster.data) && cachedRoster.data.length > 0
+          ? cachedRoster.data
+          : FALLBACK_ROSTER,
       onCached: (data) => setMembers(data),
       onSynced: (freshData) => {
         if (Array.isArray(freshData) && freshData.length > 0) {
@@ -635,7 +661,5 @@
         }
       }
     });
-  } else {
-    setMembers(FALLBACK_ROSTER);
   }
 })();

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Councildex - 議事管理系統</title>
+  <title>Councildex 議事管理系統</title>
   <link rel="stylesheet" href="./css/core/dark-theme.css" />
   <link rel="stylesheet" href="./css/core/progress-bar.css" />
   <link rel="stylesheet" href="./css/core/layout-shared.css" />
@@ -20,11 +20,28 @@
     <section class="cdx-home-hero">
       <div class="cdx-home-hero-top">
         <div>
-          <h1 class="cdx-home-title">Councildex 議事時程與總覽</h1>
-          <p class="cdx-home-subtitle">整合會議行事曆、會前・會中・會後作業流程與可動態調整的會議種類設定。</p>
+          <h1 class="cdx-home-title">Councildex 議事時程與總覽（<span data-current-term-badge>第 15 屆</span>）</h1>
+          <p class="cdx-home-subtitle">整合會議行事曆、會前 會中 會後作業流程，與可動態調整的會議種類設定。</p>
         </div>
 
         <div class="cdx-home-actions">
+          <div class="cdx-term-control" style="display: inline-flex; align-items: center; gap: 6px;">
+            <label for="council-term-input" style="font-size: 13px; color: var(--text-secondary);">目前屆次</label>
+            <span>第</span>
+            <input
+              id="council-term-input"
+              type="number"
+              class="cdx-input"
+              min="1"
+              step="1"
+              value="15"
+              style="width: 76px; text-align: center;"
+              data-council-term-input
+            />
+            <span>屆</span>
+            <button type="button" class="cdx-btn-secondary" data-action="save-council-term">儲存屆次</button>
+          </div>
+
           <a class="cdx-btn-secondary" href="./html/minutes-board.html">議事錄分配看板</a>
           <a class="cdx-btn-secondary" href="./html/roster.html">議員名單</a>
           <a class="cdx-btn-secondary" href="./html/drive-sync.html">雲端同步與檔案總管</a>
@@ -59,8 +76,8 @@
           <div class="cdx-cal-controls">
             <select class="cdx-select" data-cal-category-filter aria-label="篩選會議類別">
               <option value="ALL">全部類別</option>
-              <option value="PLENARY_ASSEMBLY">大會</option>
-              <option value="STANDING_COMMITTEE">常務委員會</option>
+              <option value="PLENARY_ASSEMBLY">議事會務</option>
+              <option value="STANDING_COMMITTEE">常委會</option>
             </select>
             <button type="button" class="cdx-btn-secondary" data-cal-nav="prev">上個月</button>
             <span class="cdx-cal-month-label" data-cal-month-label>—</span>
@@ -83,9 +100,20 @@
       </div>
 
       <div class="cdx-section-card">
-        <div class="cdx-section-head">
+        <div class="cdx-section-head cdx-detail-head">
           <h2 class="cdx-section-title" data-agenda-date-title>當日會議與議事錄明細</h2>
+          <div class="cdx-cal-legend" aria-label="行事曆顏色圖例">
+            <span class="cdx-cal-legend-item">
+              <span class="cdx-cal-legend-swatch is-done"></span>
+              <span>已完成</span>
+            </span>
+            <span class="cdx-cal-legend-item">
+              <span class="cdx-cal-legend-swatch is-pending"></span>
+              <span>未完成</span>
+            </span>
+          </div>
         </div>
+
         <div class="cdx-agenda-list" data-agenda-list></div>
 
         <div class="cdx-status-preview">
@@ -103,7 +131,7 @@
 
     <section class="cdx-section-card cdx-lifecycle-section">
       <div class="cdx-section-head">
-        <h2 class="cdx-section-title">會議前・中・後作業流程</h2>
+        <h2 class="cdx-section-title">會議前 中 後作業流程</h2>
       </div>
       <div class="cdx-lifecycle-grid" data-lifecycle-grid></div>
     </section>
@@ -116,8 +144,8 @@
 
       <form class="cdx-type-form" data-type-form>
         <select class="cdx-select" name="categoryKey" aria-label="所屬主類別"></select>
-        <input type="text" class="cdx-input" name="subLabel" placeholder="子類型或會議名稱（例如：程序委員會）" required />
-        <input type="text" class="cdx-input" name="codePrefix" placeholder="代碼前綴（例如：PRC）" />
+        <input type="text" class="cdx-input" name="subLabel" placeholder="子類型或會議名稱，例如：程序委員會" required />
+        <input type="text" class="cdx-input" name="codePrefix" placeholder="代碼前綴，例如：PRC" />
         <button type="submit" class="cdx-btn-primary">新增會議種類</button>
       </form>
 
@@ -130,6 +158,7 @@
   <script src="./js/core/cache-store.js"></script>
   <script src="./js/core/minutes-status.js"></script>
   <script src="./js/core/meeting-types.js"></script>
+  <script src="./js/core/org-structure.js"></script>
   <script src="./js/core/permission.js"></script>
   <script src="./js/core/gas-sync.js"></script>
   <script src="./js/pages/index.page.js"></script>

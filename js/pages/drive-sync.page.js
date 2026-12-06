@@ -2,17 +2,19 @@
 (async function () {
   const DRIVE_CACHE_KEY = "council_drive_links";
   const DEFAULT_CATEGORIES = ["大會", "常務委員會"];
+  const FW_SPACE = "\u3000";
+  const HW_SPACE = "\u0020";
 
   const DEFAULT_DRIVE_LINKS = [
     {
       id: "drv-01",
-      name: "第 114 學年度大會會議紀錄與議程資料夾",
+      name: `第${HW_SPACE}114${HW_SPACE}學年度大會會議紀錄與議程資料夾`,
       category: "大會",
       url: "https://drive.google.com/"
     },
     {
       id: "drv-02",
-      name: "第 114 學年度常務委員會決議與附件資料夾",
+      name: `第${HW_SPACE}114${HW_SPACE}學年度常務委員會決議與附件資料夾`,
       category: "常務委員會",
       url: "https://drive.google.com/"
     }
@@ -28,6 +30,13 @@
     console.error("載入抬頭時發生錯誤:", err);
   }
 
+  function cleanFwText(val) {
+    return String(val ?? "")
+      .replace(/[\u0020\t]+/g, FW_SPACE)
+      .replace(/\u3000+/g, FW_SPACE)
+      .trim();
+  }
+
   function escapeHtml(value) {
     return String(value ?? "")
       .replace(/&/g, "&amp;")
@@ -40,13 +49,13 @@
     const set = new Set(DEFAULT_CATEGORIES);
     if (window.CdxMeetingTypes && typeof window.CdxMeetingTypes.getCategories === "function") {
       window.CdxMeetingTypes.getCategories({ includeInactive: true }).forEach((cat) => {
-        if (cat && cat.label) set.add(String(cat.label).trim());
+        if (cat && cat.label) set.add(cleanFwText(cat.label));
       });
     }
     driveLinks.forEach((entry) => {
-      if (entry && entry.category) set.add(String(entry.category).trim());
+      if (entry && entry.category) set.add(cleanFwText(entry.category));
     });
-    return Array.from(set);
+    return Array.from(set).filter(Boolean);
   }
 
   function populateCategorySelect() {
@@ -95,12 +104,12 @@
       countEl.textContent = String(queue.length);
     }
     if (badgeEl) {
-      badgeEl.textContent = `${queue.length} 筆`;
+      badgeEl.textContent = `${queue.length}${HW_SPACE}筆`;
     }
 
     if (listEl) {
       if (!queue.length) {
-        listEl.innerHTML = `<div class="cdx-empty-note">目前沒有待補送的變更項目。</div>`;
+        listEl.innerHTML = `<div class="cdx-empty-note">目前沒有待補送的變更項目</div>`;
       } else {
         listEl.innerHTML = queue
           .map(
@@ -125,7 +134,7 @@
     if (!listEl) return;
 
     if (!driveLinks.length) {
-      listEl.innerHTML = `<div class="cdx-empty-note">尚未建立雲端硬碟檔案或資料夾連結。</div>`;
+      listEl.innerHTML = `<div class="cdx-empty-note">尚未建立雲端硬碟檔案或資料夾連結</div>`;
       return;
     }
 
@@ -179,6 +188,10 @@
     if (typeof window.addEventListener === "function") {
       window.addEventListener("cdx:meeting-types-changed", () => {
         populateCategorySelect();
+      });
+
+      window.addEventListener("online", () => {
+        renderStatusAndQueue();
       });
     }
 
@@ -267,8 +280,8 @@
         const fd = new FormData(driveForm);
         const newEntry = {
           id: `drv-${Date.now()}`,
-          name: String(fd.get("name") || "").trim(),
-          category: String(fd.get("category") || "大會").trim(),
+          name: cleanFwText(fd.get("name")),
+          category: cleanFwText(fd.get("category") || "大會"),
           url: String(fd.get("url") || "").trim()
         };
 
