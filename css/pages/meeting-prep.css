@@ -1,0 +1,289 @@
+/* 會議準備流程樣式：精簡承辦人欄位與不透明右側展開選單 */
+.cdx-prep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cdx-prep-meeting-select {
+  max-width: 320px;
+}
+
+.cdx-prep-grid-top {
+  align-items: flex-start;
+}
+
+.cdx-prep-phase-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-self: flex-start;
+  gap: 12px;
+  overflow: visible;
+}
+
+.cdx-prep-phase-card.is-menu-open {
+  z-index: 50;
+}
+
+.cdx-prep-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.cdx-prep-step-item {
+  position: relative;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s ease;
+}
+
+.cdx-prep-step-item:hover {
+  border-color: var(--border-strong);
+}
+
+.cdx-prep-step-item.is-menu-open {
+  z-index: 80;
+}
+
+.cdx-prep-step-item.is-done .cdx-prep-step-text {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.cdx-prep-step-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cdx-prep-check-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  flex: 1;
+  min-width: 0;
+}
+
+.cdx-prep-check-label input[type="checkbox"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.cdx-prep-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  background-color: rgba(59, 130, 246, 0.14);
+  color: var(--accent-cyan);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cdx-prep-step-text {
+  overflow-wrap: anywhere;
+}
+
+.cdx-prep-remove-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cdx-prep-remove-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+
+.cdx-prep-assignee-picker {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.cdx-prep-assignee-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cdx-prep-assignee-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.cdx-prep-combo-box {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+}
+
+.cdx-prep-assignee-input {
+  height: 30px;
+  font-size: 12px;
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cdx-prep-add-form .cdx-prep-assignee-input {
+  height: 36px;
+  font-size: 13px;
+}
+
+.cdx-prep-dropdown-toggle {
+  width: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-left: 0;
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cdx-prep-add-form .cdx-prep-dropdown-toggle {
+  width: 32px;
+}
+
+.cdx-prep-dropdown-toggle:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.cdx-prep-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 248px;
+  max-height: 248px;
+  overflow-y: auto;
+  z-index: 200;
+  background-color: #161a22;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);
+}
+
+.cdx-prep-dropdown-group + .cdx-prep-dropdown-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cdx-prep-dropdown-group-title {
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background-color: #161a22;
+}
+
+.cdx-prep-dropdown-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.cdx-prep-dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: #161a22;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cdx-prep-dropdown-option:hover {
+  background-color: #242a36;
+}
+
+.cdx-prep-dropdown-option.is-selected {
+  background-color: #1e3a5f;
+  color: var(--accent-cyan);
+  font-weight: 600;
+}
+
+.cdx-prep-dropdown-check {
+  font-size: 11px;
+}
+
+.cdx-prep-dropdown-empty {
+  padding: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background-color: #161a22;
+}
+
+.cdx-prep-add-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) auto;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cdx-prep-footnote {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .cdx-prep-add-form {
+    grid-template-columns: 1fr;
+  }
+
+  .cdx-prep-toolbar {
+    width: 100%;
+  }
+
+  .cdx-prep-meeting-select {
+    max-width: none;
+    width: 100%;
+  }
+}

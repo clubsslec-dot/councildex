@@ -1,8 +1,10 @@
-/* 首頁互動邏輯：屆次設定與 GAS 同步、多日非連續開會日期、精簡行事曆會議名稱（去屆次、常委會簡稱）、議事行事曆完成狀態色彩、可互動會前 會中 會後流程、動態會議種類設定與同步測試 */
+/* 首頁互動邏輯：屆次設定與 GAS 同步、多日非連續開會日期、精簡行事曆會議名稱、議事行事曆完成狀態色彩、會前2工作日發通紅色高亮、會議準備流程連動、當日備忘錄與小點標示、動態會議種類設定 */
 (async function () {
   const MINUTES_CACHE_KEY = "minutes_board_items";
   const LIFECYCLE_CACHE_KEY = "meeting_lifecycle_checklist";
   const TERM_CACHE_KEY = "council_term_config";
+  const MEMO_CACHE_KEY = "calendar_daily_memos_v1";
+  const PREP_STORAGE_KEY = "meeting_prep_workflow_v2";
   const FW_SPACE = "\u3000";
   const HW_SPACE = "\u0020";
 
@@ -71,6 +73,7 @@
 
   let minutesList = [];
   let lifecycleStages = cloneLifecycle(DEFAULT_LIFECYCLE_STAGES);
+  let dailyMemos = {};
   let currentTermNo = 15;
   let currentMonthDate = new Date();
   currentMonthDate = new Date(currentMonthDate.getFullYear(), currentMonthDate.getMonth(), 1);
@@ -160,6 +163,74 @@
     );
   }
 
+  function isStandingCommitteeMeeting(meetingItem) {
+    if (!meetingItem) return false;
+    const typeInfo = window.CdxMeetingTypes
+      ? window.CdxMeetingTypes.getByKeyOrLabel(meetingItem.meetingType)
+      : null;
+    if (typeInfo && typeInfo.categoryKey === "STANDING_COMMITTEE") return true;
+    return /常務委員會|常委會/i.test(`${meetingItem.meetingType || ""} ${meetingItem.title || ""}`);
+  }
+
+  function readPrepStoreRaw() {
+    if (window.CdxCacheStore && typeof window.CdxCacheStore.read === "function") {
+      const cached = window.CdxCacheStore.read(PREP_STORAGE_KEY);
+      if (cached && cached.data && cached.data.tables) return cached.data;
+    }
+    try {
+      const raw = window.localStorage.getItem(PREP_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const data = parsed && parsed.data ? parsed.data : parsed;
+        if (data && data.tables) return data;
+      }
+    } catch (_e) {}
+    return null;
+  }
+
+  function isNoticeStepDoneForMeeting(meetingItem) {
+    if (!meetingItem || !meetingItem.id) return false;
+    const storeData = readPrepStoreRaw();
+    const tables = storeData && storeData.tables ? storeData.tables : {};
+    const isCommittee = isStandingCommitteeMeeting(meetingItem);
+
+    const wf =
+      tables[meetingItem.id] ||
+      (isCommittee ? tables.DEFAULT_COMMITTEE : tables.DEFAULT_PLENARY);
+
+    if (!wf || !Array.isArray(wf.stages)) return false;
+
+    for (const st of wf.stages) {
+      if (!st || !Array.isArray(st.items)) continue;
+      const noticeItem = st.items.find(
+        (it) => it && /發放會議通知單/.test(String(it.text || ""))
+      );
+      if (noticeItem) {
+        return Boolean(noticeItem.done);
+      }
+    }
+
+    return false;
+  }
+
+  function getNoticeDueDateWorkdays(meetingDateIso) {
+    if (!meetingDateIso) return "";
+    if (window.CdxGovCalendar && typeof window.CdxGovCalendar.subtractWorkdays === "function") {
+      return window.CdxGovCalendar.subtractWorkdays(meetingDateIso, 2);
+    }
+    const dt = parseISODateLocal(meetingDateIso);
+    if (!dt) return "";
+    let rem = 2;
+    let guard = 0;
+    while (rem > 0 && guard < 30) {
+      dt.setDate(dt.getDate() - 1);
+      const dow = dt.getDay();
+      if (dow !== 0 && dow !== 6) rem -= 1;
+      guard += 1;
+    }
+    return rem === 0 ? formatDateISO(dt) : "";
+  }
+
   function renderTermUI() {
     const badgeEl = document.querySelector("[data-current-term-badge]");
     const inputEl = document.querySelector("[data-council-term-input]");
@@ -199,6 +270,100 @@
         pendingSync: false
       });
     }
+  }
+
+  function normalizeMemosMap(rawMap) {
+    const out = {};
+    if (!rawMap || typeof rawMap !== "object") return out;
+    Object.keys(rawMap).forEach((dateKey) => {
+      const iso = normalizeMeetingDate(dateKey);
+      if (!iso) return;
+      const list = Array.isArray(rawMap[dateKey]) ? rawMap[dateKey] : [];
+      const cleaned = list
+        .map((m, idx) => {
+          if (typeof m === "string") {
+            const text = m.trim();
+            return text ? { id: `memo-${iso}-${idx}`, text } : null;
+          }
+          if (!m || typeof m !== "object") return null;
+          const text = String(m.text || "").trim();
+          if (!text) return null;
+          return {
+            id: String(m.id || `memo-${iso}-${idx}`),
+            text
+          };
+        })
+        .filter(Boolean);
+      if (cleaned.length) {
+        out[iso] = cleaned;
+      }
+    });
+    return out;
+  }
+
+  function loadMemosFromCache() {
+    if (window.CdxCacheStore && typeof window.CdxCacheStore.read === "function") {
+      const cached = window.CdxCacheStore.read(MEMO_CACHE_KEY);
+      if (cached && cached.data) {
+        dailyMemos = normalizeMemosMap(cached.data);
+        return;
+      }
+    }
+    try {
+      const raw = window.localStorage.getItem(MEMO_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        dailyMemos = normalizeMemosMap(parsed && parsed.data ? parsed.data : parsed);
+      }
+    } catch (_e) {}
+  }
+
+  function saveMemosToCache() {
+    const normalized = normalizeMemosMap(dailyMemos);
+    dailyMemos = normalized;
+    if (window.CdxCacheStore && typeof window.CdxCacheStore.write === "function") {
+      window.CdxCacheStore.write(MEMO_CACHE_KEY, normalized, {
+        source: "calendar-memo",
+        pendingSync: false
+      });
+    }
+    try {
+      window.localStorage.setItem(
+        MEMO_CACHE_KEY,
+        JSON.stringify({ data: normalized, updatedAt: Date.now() })
+      );
+    } catch (_e) {}
+  }
+
+  function getMemosForDate(isoStr) {
+    const key = normalizeMeetingDate(isoStr);
+    if (!key) return [];
+    return Array.isArray(dailyMemos[key]) ? dailyMemos[key] : [];
+  }
+
+  function addMemoForDate(isoStr, text) {
+    const key = normalizeMeetingDate(isoStr);
+    const clean = String(text || "").trim();
+    if (!key || !clean) return;
+    const current = getMemosForDate(key).slice();
+    current.push({
+      id: `memo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: clean
+    });
+    dailyMemos[key] = current;
+    saveMemosToCache();
+  }
+
+  function removeMemoForDate(isoStr, memoId) {
+    const key = normalizeMeetingDate(isoStr);
+    if (!key || !memoId) return;
+    const next = getMemosForDate(key).filter((m) => m.id !== memoId);
+    if (next.length) {
+      dailyMemos[key] = next;
+    } else {
+      delete dailyMemos[key];
+    }
+    saveMemosToCache();
   }
 
   function formatDateISO(dateObj) {
@@ -362,6 +527,22 @@
     });
   }
 
+  function activatePrepForMeeting(meetingItem) {
+    if (!meetingItem || !meetingItem.id) return;
+    if (window.CdxMeetingPrep && typeof window.CdxMeetingPrep.setSelectedMeeting === "function") {
+      window.CdxMeetingPrep.setSelectedMeeting(meetingItem.id);
+    }
+  }
+
+  function syncPrepWithSelectedDate(isoStr) {
+    const dayMeetings = getFilteredMinutes().filter((m) =>
+      getItemMeetingDates(m).includes(isoStr)
+    );
+    if (dayMeetings.length > 0) {
+      activatePrepForMeeting(dayMeetings[0]);
+    }
+  }
+
   function renderCategoryFilterOptions() {
     const filterSelect = document.querySelector("[data-cal-category-filter]");
     if (!filterSelect) return;
@@ -411,6 +592,11 @@
       labelEl.textContent = `${year}${HW_SPACE}年${HW_SPACE}${month + 1}${HW_SPACE}月`;
     }
 
+    if (window.CdxGovCalendar && typeof window.CdxGovCalendar.syncYear === "function") {
+      window.CdxGovCalendar.syncYear(year);
+      window.CdxGovCalendar.syncYear(year - 1);
+    }
+
     const firstDayOfMonth = new Date(year, month, 1);
     const startWeekday = firstDayOfMonth.getDay();
     const gridStartDate = new Date(year, month, 1 - startWeekday);
@@ -418,6 +604,7 @@
     const todayStr = formatDateISO(new Date());
     const items = getFilteredMinutes();
     const byDateMap = {};
+    const noticeUrgentByDateMap = {};
 
     items.forEach((m) => {
       const dateKeys = getItemMeetingDates(m);
@@ -425,6 +612,17 @@
         if (!byDateMap[dateKey]) byDateMap[dateKey] = [];
         byDateMap[dateKey].push(m);
       });
+
+      if (!isStandingCommitteeMeeting(m) && !isNoticeStepDoneForMeeting(m) && dateKeys.length > 0) {
+        const dueWorkday = getNoticeDueDateWorkdays(dateKeys[0]);
+        if (dueWorkday) {
+          if (!noticeUrgentByDateMap[dueWorkday]) noticeUrgentByDateMap[dueWorkday] = [];
+          noticeUrgentByDateMap[dueWorkday].push({
+            meeting: m,
+            meetingDate: dateKeys[0]
+          });
+        }
+      }
     });
 
     const cellsHtml = [];
@@ -439,17 +637,28 @@
       const isToday = isoStr === todayStr;
       const isSelected = isoStr === selectedDateStr;
       const dayEvents = byDateMap[isoStr] || [];
+      const dayNotices = noticeUrgentByDateMap[isoStr] || [];
+      const hasNoticeUrgent = dayNotices.length > 0;
+      const dayMemos = getMemosForDate(isoStr);
+      const hasMemo = dayMemos.length > 0;
 
       const hasPending = dayEvents.some((ev) => !isMinuteCompleted(ev));
       const hasDone = dayEvents.some((ev) => isMinuteCompleted(ev));
-      const eventCellCls = hasPending
-        ? " has-event-pending"
-        : hasDone
-          ? " has-event-done"
-          : "";
+      const eventCellCls = hasNoticeUrgent
+        ? " has-notice-urgent"
+        : hasPending
+          ? " has-event-pending"
+          : hasDone
+            ? " has-event-done"
+            : "";
 
-      const tagsHtml = dayEvents
-        .slice(0, 2)
+      const noticeTagsHtml = dayNotices.length
+        ? `<span class="cdx-cal-tag is-notice-urgent" title="發放會通（不含假日會前2工作日）">發放會通</span>`
+        : "";
+
+      const maxMeetingTags = dayNotices.length ? 1 : 2;
+      const meetingTagsHtml = dayEvents
+        .slice(0, maxMeetingTags)
         .map((ev) => {
           const typeInfo = window.CdxMeetingTypes
             ? window.CdxMeetingTypes.getByKeyOrLabel(ev.meetingType)
@@ -463,14 +672,22 @@
         })
         .join("");
 
+      const shownMeetings = Math.min(maxMeetingTags, dayEvents.length);
+      const extraCount = dayEvents.length - shownMeetings;
       const moreHtml =
-        dayEvents.length > 2
-          ? `<span class="cdx-cal-tag">+${dayEvents.length - 2}${HW_SPACE}項</span>`
+        extraCount > 0
+          ? `<span class="cdx-cal-tag">+${extraCount}${HW_SPACE}項</span>`
           : "";
 
-      const mobileDotsHtml = dayEvents
-        .slice(0, 4)
-        .map((ev) => {
+      const memoDotHtml = hasMemo
+        ? `<span class="cdx-cal-memo-dot" title="${escapeHtml(`有 ${dayMemos.length} 則備忘錄`)}" aria-label="有備忘錄"></span>`
+        : "";
+
+      const mobileDotsHtml = [
+        ...(hasNoticeUrgent
+          ? [`<span class="cdx-cal-mobile-dot is-notice-urgent" title="發放會通"></span>`]
+          : []),
+        ...dayEvents.slice(0, hasNoticeUrgent ? 3 : 4).map((ev) => {
           const typeInfo = window.CdxMeetingTypes
             ? window.CdxMeetingTypes.getByKeyOrLabel(ev.meetingType)
             : { label: ev.meetingType || "會議" };
@@ -480,6 +697,8 @@
           const tip = `${compactLabel}（${done ? "已完成" : "未完成"}）`;
           return `<span class="cdx-cal-mobile-dot${dotCls}" title="${escapeHtml(tip)}"></span>`;
         })
+      ]
+        .slice(0, 4)
         .join("");
 
       cellsHtml.push(`
@@ -488,8 +707,11 @@
           class="cdx-cal-cell${isOutside ? " is-outside" : ""}${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}${eventCellCls}"
           data-cal-date="${escapeHtml(isoStr)}"
         >
-          <span class="cdx-cal-day-num">${cellDate.getDate()}</span>
-          <span class="cdx-cal-dots">${tagsHtml}${moreHtml}</span>
+          <div class="cdx-cal-cell-top">
+            <span class="cdx-cal-day-num">${cellDate.getDate()}</span>
+            ${memoDotHtml}
+          </div>
+          <span class="cdx-cal-dots">${noticeTagsHtml}${meetingTagsHtml}${moreHtml}</span>
           <span class="cdx-cal-mobile-dots" aria-hidden="true">${mobileDotsHtml}</span>
         </button>
       `);
@@ -512,37 +734,110 @@
       getItemMeetingDates(m).includes(selectedDateStr)
     );
 
-    if (!dayItems.length) {
-      listEl.innerHTML = `<div class="cdx-agenda-item"><div class="cdx-agenda-meta">此日期目前沒有排定會議或議事錄項目，可點選其他有標記的日期，或前往「議事錄分配看板」新增</div></div>`;
-      return;
-    }
+    const dayNoticeReminders = [];
+    getFilteredMinutes().forEach((m) => {
+      if (isStandingCommitteeMeeting(m) || isNoticeStepDoneForMeeting(m)) return;
+      const dates = getItemMeetingDates(m);
+      if (!dates.length) return;
+      const due = getNoticeDueDateWorkdays(dates[0]);
+      if (due === selectedDateStr) {
+        dayNoticeReminders.push({
+          meeting: m,
+          meetingDate: dates[0]
+        });
+      }
+    });
 
-    listEl.innerHTML = dayItems
-      .map((item) => {
-        const typeInfo = window.CdxMeetingTypes
-          ? window.CdxMeetingTypes.getByKeyOrLabel(item.meetingType)
-          : { label: item.meetingType || "會議" };
-        const statusLabel = getStatusLabel(item.status);
-        const done = isMinuteCompleted(item);
-        const completionTag = done ? "已完成" : "未完成";
-        const completionCls = done ? " is-done" : " is-pending";
-        const cleanTitle = hideAssemblyText(item.title) || "未命名會議";
-        const compactLabel = formatCompactMeetingLabel(item, typeInfo);
-        const datesSummary = formatItemDatesSummary(item);
-
+    const noticeReminderCardsHtml = dayNoticeReminders
+      .map((n) => {
+        const cleanTitle = hideAssemblyText(n.meeting.title) || "未命名會議";
         return `
-          <div class="cdx-agenda-item">
+          <div class="cdx-agenda-item is-clickable is-notice-reminder" data-open-prep-meeting="${escapeHtml(n.meeting.id)}" role="button" tabindex="0">
             <div class="cdx-agenda-top">
-              <span class="cdx-agenda-title">${escapeHtml(cleanTitle)}</span>
-              <span class="cdx-cal-tag${completionCls}">${escapeHtml(`${completionTag}・${compactLabel}`)}</span>
+              <span class="cdx-agenda-title">發放會通</span>
+              <span class="cdx-cal-tag is-notice-urgent">發放會通</span>
             </div>
             <div class="cdx-agenda-meta">
-              日期：${escapeHtml(datesSummary)}，承辦：${escapeHtml(item.assignee || "未指派")}，狀態：${escapeHtml(statusLabel)}
+              對應會議：${escapeHtml(cleanTitle)}（開會日：${escapeHtml(n.meetingDate)}，不含假日會前2工作日）。
             </div>
           </div>
         `;
       })
       .join("");
+
+    const agendaCardsHtml = !dayItems.length
+      ? noticeReminderCardsHtml ||
+        `<div class="cdx-agenda-item"><div class="cdx-agenda-meta">此日期目前沒有排定會議或議事錄項目，可點選其他有標記的日期，或前往「議事錄分配看板」新增</div></div>`
+      : noticeReminderCardsHtml +
+        dayItems
+          .map((item) => {
+            const typeInfo = window.CdxMeetingTypes
+              ? window.CdxMeetingTypes.getByKeyOrLabel(item.meetingType)
+              : { label: item.meetingType || "會議" };
+            const statusLabel = getStatusLabel(item.status);
+            const done = isMinuteCompleted(item);
+            const completionTag = done ? "已完成" : "未完成";
+            const completionCls = done ? " is-done" : " is-pending";
+            const cleanTitle = hideAssemblyText(item.title) || "未命名會議";
+            const compactLabel = formatCompactMeetingLabel(item, typeInfo);
+            const datesSummary = formatItemDatesSummary(item);
+
+            return `
+              <div class="cdx-agenda-item is-clickable" data-open-prep-meeting="${escapeHtml(item.id)}" role="button" tabindex="0">
+                <div class="cdx-agenda-top">
+                  <span class="cdx-agenda-title">${escapeHtml(cleanTitle)}</span>
+                  <span class="cdx-cal-tag${completionCls}">${escapeHtml(`${completionTag}・${compactLabel}`)}</span>
+                </div>
+                <div class="cdx-agenda-meta">
+                  日期：${escapeHtml(datesSummary)}，承辦：${escapeHtml(item.assignee || "未指派")}，狀態：${escapeHtml(statusLabel)}（點選載入準備流程）
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+    const dayMemos = getMemosForDate(selectedDateStr);
+    const memoItemsHtml = !dayMemos.length
+      ? `<div class="cdx-memo-empty">此日期尚無備忘錄，可在下方新增。</div>`
+      : dayMemos
+          .map(
+            (m) => `
+              <div class="cdx-memo-item">
+                <span class="cdx-memo-text">${escapeHtml(m.text)}</span>
+                <button
+                  type="button"
+                  class="cdx-memo-delete-btn"
+                  data-memo-delete="${escapeHtml(m.id)}"
+                  title="刪除備忘錄"
+                >移除</button>
+              </div>
+            `
+          )
+          .join("");
+
+    listEl.innerHTML = `
+      <div class="cdx-agenda-items-stack">${agendaCardsHtml}</div>
+      <div class="cdx-memo-box" data-memo-box>
+        <div class="cdx-memo-body">
+          <div class="cdx-memo-head">
+            <span class="cdx-memo-title">當日備忘錄（${escapeHtml(selectedDateStr)}）</span>
+            <span class="cdx-memo-count">${dayMemos.length} 則</span>
+          </div>
+          <div class="cdx-memo-list">${memoItemsHtml}</div>
+        </div>
+        <form class="cdx-memo-form" data-memo-form>
+          <input
+            type="text"
+            class="cdx-input"
+            name="memoText"
+            autocomplete="off"
+            placeholder="輸入此日備忘錄事項..."
+            required
+          />
+          <button type="submit" class="cdx-btn-secondary">新增備忘</button>
+        </form>
+      </div>
+    `;
   }
 
   function renderLifecycle() {
@@ -691,6 +986,7 @@
     const todayBtn = document.querySelector('[data-cal-nav="today"]');
     const filterSelect = document.querySelector("[data-cal-category-filter]");
     const calGrid = document.querySelector("[data-cal-grid]");
+    const agendaList = document.querySelector("[data-agenda-list]");
     const lifecycleGrid = document.querySelector("[data-lifecycle-grid]");
     const typeForm = document.querySelector("[data-type-form]");
     const typeList = document.querySelector("[data-type-config-list]");
@@ -699,6 +995,14 @@
     if (typeof window.addEventListener === "function") {
       window.addEventListener("cdx:meeting-types-changed", () => {
         renderMeetingTypesAdmin();
+        renderCalendar();
+      });
+
+      window.addEventListener("cdx:meeting-prep-changed", () => {
+        renderCalendar();
+      });
+
+      window.addEventListener("cdx:gov-calendar-changed", () => {
         renderCalendar();
       });
     }
@@ -758,6 +1062,7 @@
         currentMonthDate = new Date(now.getFullYear(), now.getMonth(), 1);
         selectedDateStr = formatDateISO(now);
         renderCalendar();
+        syncPrepWithSelectedDate(selectedDateStr);
       });
     }
 
@@ -779,6 +1084,51 @@
         if (clickedDate) {
           currentMonthDate = new Date(clickedDate.getFullYear(), clickedDate.getMonth(), 1);
         }
+        renderCalendar();
+        syncPrepWithSelectedDate(pickedIso);
+      });
+    }
+
+    if (agendaList) {
+      agendaList.addEventListener("click", (e) => {
+        const delBtn = e.target.closest("[data-memo-delete]");
+        if (delBtn) {
+          removeMemoForDate(selectedDateStr, delBtn.getAttribute("data-memo-delete"));
+          renderCalendar();
+          return;
+        }
+
+        const openPrepCard = e.target.closest("[data-open-prep-meeting]");
+        if (openPrepCard) {
+          const meetingId = openPrepCard.getAttribute("data-open-prep-meeting");
+          const matched = minutesList.find((m) => String(m.id) === String(meetingId));
+          if (matched) {
+            activatePrepForMeeting(matched);
+            const prepEl = document.querySelector("[data-meeting-prep-mount]");
+            if (prepEl) {
+              prepEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+          }
+        }
+      });
+
+      agendaList.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const openPrepCard = e.target.closest("[data-open-prep-meeting]");
+        if (!openPrepCard) return;
+        e.preventDefault();
+        openPrepCard.click();
+      });
+
+      agendaList.addEventListener("submit", (e) => {
+        const memoForm = e.target.closest("[data-memo-form]");
+        if (!memoForm) return;
+        e.preventDefault();
+        const fd = new FormData(memoForm);
+        const text = String(fd.get("memoText") || "").trim();
+        if (!text) return;
+        addMemoForDate(selectedDateStr, text);
+        memoForm.reset();
         renderCalendar();
       });
     }
@@ -902,6 +1252,7 @@
   }
 
   loadLifecycleFromCache();
+  loadMemosFromCache();
 
   const cachedTerm =
     window.CdxCacheStore && typeof window.CdxCacheStore.read === "function"
@@ -925,6 +1276,11 @@
     applyMinutesData(cachedMinutes.data);
   } else {
     applyMinutesData(FALLBACK_MINUTES);
+  }
+
+  if (window.CdxGovCalendar && typeof window.CdxGovCalendar.syncYear === "function") {
+    await window.CdxGovCalendar.syncYear(new Date().getFullYear());
+    renderCalendar();
   }
 
   if (window.CdxGasSync && typeof window.CdxGasSync.loadWithCache === "function") {

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./css/core/progress-bar.css" />
   <link rel="stylesheet" href="./css/core/layout-shared.css" />
   <link rel="stylesheet" href="./css/pages/index.page.css" />
+  <link rel="stylesheet" href="./css/pages/meeting-prep.css" />
   <meta name="theme-color" content="#0f1218" />
   <link rel="manifest" href="./manifest.json" />
 </head>
@@ -21,7 +22,7 @@
       <div class="cdx-home-hero-top">
         <div>
           <h1 class="cdx-home-title">Councildex 議事時程與總覽（<span data-current-term-badge>第 15 屆</span>）</h1>
-          <p class="cdx-home-subtitle">整合會議行事曆、會前 會中 會後作業流程，與可動態調整的會議種類設定。</p>
+          <p class="cdx-home-subtitle">整合會議行事曆、會前 會中 會後準備流程與承辦人指派，以及可動態調整的會議種類設定。</p>
         </div>
 
         <div class="cdx-home-actions">
@@ -118,12 +119,7 @@
       </div>
     </section>
 
-    <section class="cdx-section-card cdx-lifecycle-section">
-      <div class="cdx-section-head">
-        <h2 class="cdx-section-title">會議前 中 後作業流程</h2>
-      </div>
-      <div class="cdx-lifecycle-grid" data-lifecycle-grid></div>
-    </section>
+    <section class="cdx-section-card cdx-lifecycle-section" data-meeting-prep-mount></section>
 
     <section class="cdx-section-card">
       <div class="cdx-section-head">
@@ -150,6 +146,9 @@
   <script src="./js/core/org-structure.js"></script>
   <script src="./js/core/permission.js"></script>
   <script src="./js/core/gas-sync.js"></script>
+  <script src="./js/core/meeting-prep.js"></script>
+  <script src="./js/pages/meeting-prep.section.js"></script>
+  <script src="./js/core/gov-calendar.js"></script>
   <script src="./js/pages/index.page.js"></script>
 </body>
 

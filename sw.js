@@ -1,5 +1,5 @@
 /* Councildex Service Worker（靜態資源快取與離線保底） */
-const CACHE_NAME = "councildex-static-v2";
+const CACHE_NAME = "councildex-static-v3";
 
 const STATIC_ASSETS = [
   "./",
@@ -13,6 +13,7 @@ const STATIC_ASSETS = [
   "./css/core/progress-bar.css",
   "./css/core/layout-shared.css",
   "./css/pages/index.page.css",
+  "./css/pages/index.page_2.css",
   "./css/views/minutes-board.css",
   "./css/views/roster.css",
   "./css/views/drive-sync.css",
@@ -22,9 +23,11 @@ const STATIC_ASSETS = [
   "./js/core/minutes-status.js",
   "./js/core/meeting-types.js",
   "./js/core/org-structure.js",
+  "./js/core/gov-calendar.js",
   "./js/core/permission.js",
   "./js/core/gas-sync.js",
   "./js/pages/index.page.js",
+  "./js/pages/index.page_2.js",
   "./js/pages/minutes-board.page.js",
   "./js/pages/roster.page.js",
   "./js/pages/drive-sync.page.js",
@@ -36,7 +39,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          STATIC_ASSETS.map((assetUrl) =>
+            cache.add(assetUrl).catch(() => null)
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });

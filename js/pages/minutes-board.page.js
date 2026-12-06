@@ -1,4 +1,4 @@
-/* 議事錄分配看板頁邏輯：第 15 屆學生議會、依類型智慧推算會議次數、多日非連續開會日期、新增表單選日期/類型/承辦人、去重承辦人名單、身分權限控管 */
+/* 議事錄分配看板頁邏輯：第 15 屆學生議會、保留各類別區段且區段內由新到舊排序、停用類型議事錄仍完整顯示、依類型智慧推算會議次數、多日非連續開會日期、新增表單選日期/類型/承辦人、去重承辦人名單、身分權限控管 */
 (async function () {
   const CACHE_KEY = "minutes_board_items";
   const ROSTER_CACHE_KEY = "council_roster_items";
@@ -177,6 +177,22 @@
     return `${dates.join("、")}（共 ${dates.length} 天）`;
   }
 
+  function getItemSortTimestamp(item) {
+    const dates = getItemMeetingDates(item);
+    const latestIso = dates.length
+      ? dates[dates.length - 1]
+      : normalizeMeetingDate(item?.meetingDate);
+    if (!latestIso) return 0;
+    const parsed = new Date(`${latestIso}T00:00:00`);
+    return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+  }
+
+  function compareItemsNewestFirst(a, b) {
+    const diff = getItemSortTimestamp(b) - getItemSortTimestamp(a);
+    if (diff !== 0) return diff;
+    return String(b?.id || "").localeCompare(String(a?.id || ""));
+  }
+
   function normalizeMinuteRecord(row) {
     if (!row || typeof row !== "object") return row;
     const primaryNorm = normalizeMeetingDate(row.meetingDate);
@@ -197,6 +213,12 @@
       .replace(/大會\s*臨時會議/g, "臨時會議")
       .replace(/\s*大會\s*/g, FW_SPACE)
       .replace(/\u3000{2,}/g, FW_SPACE)
+      .trim();
+  }
+
+  function shortenTypeText(text) {
+    return stripAssemblyWord(text || "")
+      .replace(/常務委員會/g, "常委會")
       .trim();
   }
 
@@ -231,9 +253,9 @@
   }
 
   function normalizeTypeLabel(rawLabel, subLabel) {
-    const cleanedSub = stripAssemblyWord(subLabel || "");
+    const cleanedSub = shortenTypeText(subLabel || "");
     if (cleanedSub) return cleanedSub;
-    const cleaned = stripAssemblyWord(rawLabel || "");
+    const cleaned = shortenTypeText(rawLabel || "");
     return cleaned || "定期會議";
   }
 
@@ -246,7 +268,8 @@
             categoryKey: "PLENARY_ASSEMBLY",
             categoryLabel: "議事會務",
             subLabel: "定期會議",
-            label: "定期會議"
+            label: "定期會議",
+            active: true
           };
 
     const cleanLabel = normalizeTypeLabel(base.label, base.subLabel);
@@ -256,42 +279,46 @@
     });
   }
 
-  function getAllMeetingTypes() {
+  function getEnabledMeetingTypes() {
     const list =
       window.CdxMeetingTypes && typeof window.CdxMeetingTypes.getAll === "function"
-        ? window.CdxMeetingTypes.getAll()
+        ? window.CdxMeetingTypes.getAll({ includeInactive: false })
         : [getMeetingType("PLENARY_REGULAR")];
 
-    return list.map((tp) => {
-      const cleanLabel = normalizeTypeLabel(tp.label, tp.subLabel);
-      return Object.assign({}, tp, {
-        subLabel: cleanLabel,
-        label: cleanLabel
+    return list
+      .filter((tp) => tp && tp.active !== false)
+      .map((tp) => {
+        const cleanLabel = normalizeTypeLabel(tp.label, tp.subLabel);
+        return Object.assign({}, tp, {
+          subLabel: cleanLabel,
+          label: cleanLabel
+        });
       });
-    });
   }
 
-  function getCategories() {
+  function getAllCategoriesForDisplay() {
     const baseCats =
       window.CdxMeetingTypes && typeof window.CdxMeetingTypes.getCategories === "function"
-        ? window.CdxMeetingTypes.getCategories()
+        ? window.CdxMeetingTypes.getCategories({ includeInactive: true })
         : [
             { key: "PLENARY_ASSEMBLY", label: "議事會務" },
-            { key: "STANDING_COMMITTEE", label: "常務委員會" }
+            { key: "STANDING_COMMITTEE", label: "常委會" }
           ];
 
-    const normalizedCats = baseCats.map((cat) => {
-      const cleaned = stripAssemblyWord(cat.label);
+    const normalized = baseCats.map((cat) => {
+      const cleaned = shortenTypeText(cat.label);
       return Object.assign({}, cat, {
         label: cleaned === "大會" ? "議事會務" : cleaned || cat.label
       });
     });
 
-    const hasCustom = items.some((it) => getMeetingType(it.meetingType).categoryKey === "CUSTOM");
-    if (hasCustom && !normalizedCats.some((c) => c.key === "CUSTOM")) {
-      return normalizedCats.concat([{ key: "CUSTOM", label: `自訂${FW_SPACE}歷史類型` }]);
+    const hasCustom = items.some(
+      (it) => getMeetingType(it.meetingType).categoryKey === "CUSTOM"
+    );
+    if (hasCustom && !normalized.some((c) => c.key === "CUSTOM")) {
+      normalized.push({ key: "CUSTOM", label: `自訂${FW_SPACE}歷史類型` });
     }
-    return normalizedCats;
+    return normalized;
   }
 
   function extractConcurrentList(member) {
@@ -434,7 +461,7 @@
         ? typeValOrObj
         : getMeetingType(typeValOrObj);
     const key = String(info?.key || "").trim().toUpperCase();
-    const label = stripAssemblyWord(String(info?.label || info?.subLabel || "")).trim();
+    const label = shortenTypeText(String(info?.label || info?.subLabel || "")).trim();
     return { key, label };
   }
 
@@ -444,7 +471,7 @@
     const targetSig = getTypeMatchSignature(targetInfo);
     const itemInfo = getMeetingType(item.meetingType);
     const itemSig = getTypeMatchSignature(itemInfo);
-    const cleanTitle = stripAssemblyWord(String(item.title || ""));
+    const cleanTitle = shortenTypeText(String(item.title || ""));
 
     if (targetSig.key && itemSig.key && targetSig.key === itemSig.key) {
       return true;
@@ -513,13 +540,15 @@
     const dateInput = document.querySelector("[data-create-date]");
     const titleInput = document.querySelector("#create-title");
 
-    const defaultType = resolveDefaultNewType();
+    const enabledTypes = getEnabledMeetingTypes();
+    const defaultType = resolveDefaultNewType(enabledTypes);
     const activeTypeKey =
-      typeSelect && typeSelect.value ? typeSelect.value : defaultType.key;
+      typeSelect && enabledTypes.some((t) => t.key === typeSelect.value)
+        ? typeSelect.value
+        : defaultType.key;
 
     if (typeSelect) {
-      const allTypes = getAllMeetingTypes();
-      typeSelect.innerHTML = allTypes
+      typeSelect.innerHTML = enabledTypes
         .map(
           (tp) =>
             `<option value="${escapeHtml(tp.key)}" ${tp.key === activeTypeKey ? "selected" : ""}>${escapeHtml(tp.label)}</option>`
@@ -613,21 +642,16 @@
     const typeSelect = document.querySelector("[data-filter-type]");
     if (typeSelect) {
       const prevType = filterType;
-      typeSelect.innerHTML = `<option value="ALL">全部類型</option>`;
+      const enabledTypes = getEnabledMeetingTypes();
 
-      getCategories().forEach((cat) => {
-        const catOpt = document.createElement("option");
-        catOpt.value = `CAT:${cat.key}`;
-        catOpt.textContent = `全部${cat.label}`;
-        typeSelect.appendChild(catOpt);
-      });
-
-      getAllMeetingTypes().forEach((tp) => {
-        const opt = document.createElement("option");
-        opt.value = tp.key;
-        opt.textContent = tp.label;
-        typeSelect.appendChild(opt);
-      });
+      typeSelect.innerHTML =
+        `<option value="ALL">全部類型</option>` +
+        enabledTypes
+          .map(
+            (tp) =>
+              `<option value="${escapeHtml(tp.key)}">${escapeHtml(tp.label)}</option>`
+          )
+          .join("");
 
       const validValues = Array.from(typeSelect.options).map((o) => o.value);
       if (validValues.includes(prevType)) {
@@ -700,21 +724,12 @@
       .join("");
   }
 
-  function matchesTypeFilter(tp) {
-    if (filterType === "ALL") return true;
-    if (filterType.startsWith("CAT:")) {
-      const targetCatKey = filterType.slice(4);
-      return tp.categoryKey === targetCatKey;
-    }
-    return tp.key === filterType;
-  }
-
   function renderEditForm(item) {
     const currentType = getMeetingType(item.meetingType);
     const currentSt = window.CdxMinutesStatus.getByKeyOrLabel(item.status);
-    const allTypes = getAllMeetingTypes();
-    const hasCurrentType = allTypes.some((tp) => tp.key === currentType.key);
-    const optionTypes = hasCurrentType ? allTypes : [currentType].concat(allTypes);
+    const enabledTypes = getEnabledMeetingTypes();
+    const hasCurrentType = enabledTypes.some((tp) => tp.key === currentType.key);
+    const optionTypes = hasCurrentType ? enabledTypes : [currentType].concat(enabledTypes);
     const allStatuses = window.CdxMinutesStatus.getAll();
     const candidates = getAssigneeCandidates();
     const activeDates = editDraftDates.length ? editDraftDates : getItemMeetingDates(item);
@@ -723,10 +738,10 @@
     const cleanTitle = stripAssemblyWord(item.title);
 
     const typeOptions = optionTypes
-      .map(
-        (tp) =>
-          `<option value="${escapeHtml(tp.key)}" ${tp.key === currentType.key ? "selected" : ""}>${escapeHtml(tp.label)}</option>`
-      )
+      .map((tp) => {
+        const suffix = tp.active === false ? "（已停用）" : "";
+        return `<option value="${escapeHtml(tp.key)}" ${tp.key === currentType.key ? "selected" : ""}>${escapeHtml(tp.label + suffix)}</option>`;
+      })
       .join("");
 
     const statusOptions = allStatuses
@@ -815,6 +830,10 @@
     }
 
     const currentType = getMeetingType(item.meetingType);
+    const isTypeInactive = currentType.active === false;
+    const typeBadgeText = isTypeInactive
+      ? `${currentType.label}（已停用）`
+      : currentType.label;
     const currentSt = window.CdxMinutesStatus.getByKeyOrLabel(item.status);
     const displayDate = formatMeetingDatesDisplay(item);
     const displayTitle = stripAssemblyWord(item.title);
@@ -827,13 +846,13 @@
 
     return `
       <article class="cdx-minute-card" data-minute-id="${escapeHtml(item.id)}">
-        <div class="cdx-minute-top">
-          <div>
+        <div class="cdx-minute-top cdx-minute-top--safe">
+          <div class="cdx-minute-main">
             <h3 class="cdx-minute-title">${escapeHtml(displayTitle)}</h3>
-            <div class="cdx-minute-meta">會議日期：${escapeHtml(displayDate)}，編號：${escapeHtml(item.id)}</div>
+            <div class="cdx-minute-meta cdx-minute-dates">會議日期：${escapeHtml(displayDate)}，編號：${escapeHtml(item.id)}</div>
           </div>
-          <div class="cdx-minute-badges">
-            <span class="cdx-type-pill">${escapeHtml(currentType.label)}</span>
+          <div class="cdx-minute-badges cdx-minute-badges--nowrap">
+            <span class="cdx-type-pill">${escapeHtml(typeBadgeText)}</span>
             <span class="cdx-status-pill">
               <span class="cdx-stat-dot" style="background-color: ${currentSt.cssVar};"></span>
               <span>${escapeHtml(currentSt.label)}</span>
@@ -873,22 +892,25 @@
     if (!listEl || !window.CdxMinutesStatus) return;
 
     const keyword = filterKeyword.trim().toLowerCase();
-    const filtered = items.filter((item) => {
-      if (!canViewMinuteItem(item)) return false;
-      const tp = getMeetingType(item.meetingType);
-      const st = window.CdxMinutesStatus.getByKeyOrLabel(item.status);
-      const cleanTitle = stripAssemblyWord(item.title);
-      const allDatesText = getItemMeetingDates(item).join(" ");
-      const matchType = matchesTypeFilter(tp);
-      const matchStatus = filterStatus === "ALL" || st.key === filterStatus;
-      const matchKeyword =
-        !keyword ||
-        cleanTitle.toLowerCase().includes(keyword) ||
-        String(item.assignee || "").toLowerCase().includes(keyword) ||
-        String(tp.label || "").toLowerCase().includes(keyword) ||
-        allDatesText.includes(keyword);
-      return matchType && matchStatus && matchKeyword;
-    });
+    const filtered = items
+      .filter((item) => {
+        if (!canViewMinuteItem(item)) return false;
+        const tp = getMeetingType(item.meetingType);
+        const st = window.CdxMinutesStatus.getByKeyOrLabel(item.status);
+        const cleanTitle = stripAssemblyWord(item.title);
+        const allDatesText = getItemMeetingDates(item).join(" ");
+        const matchType = filterType === "ALL" || tp.key === filterType;
+        const matchStatus = filterStatus === "ALL" || st.key === filterStatus;
+        const matchKeyword =
+          !keyword ||
+          cleanTitle.toLowerCase().includes(keyword) ||
+          String(item.assignee || "").toLowerCase().includes(keyword) ||
+          String(tp.label || "").toLowerCase().includes(keyword) ||
+          allDatesText.includes(keyword);
+        return matchType && matchStatus && matchKeyword;
+      })
+      .slice()
+      .sort(compareItemsNewestFirst);
 
     if (!filtered.length) {
       listEl.innerHTML = `<div class="cdx-empty-box">目前沒有符合篩選條件，或目前身分可檢視的議事錄紀錄</div>`;
@@ -896,14 +918,15 @@
     }
 
     const allStatuses = window.CdxMinutesStatus.getAll();
-    const categories = getCategories();
+    const categories = getAllCategoriesForDisplay();
     const allowEdit = canEditMinutes();
 
     listEl.innerHTML = categories
       .map((cat) => {
-        const groupItems = filtered.filter(
-          (item) => getMeetingType(item.meetingType).categoryKey === cat.key
-        );
+        const groupItems = filtered
+          .filter((item) => getMeetingType(item.meetingType).categoryKey === cat.key)
+          .slice()
+          .sort(compareItemsNewestFirst);
         if (!groupItems.length) return "";
 
         return `
@@ -944,15 +967,15 @@
     }
   }
 
-  function resolveDefaultNewType() {
-    if (filterType === "CAT:STANDING_COMMITTEE" || filterType === "STANDING_COMMITTEE") {
-      return getMeetingType("STANDING_COMMITTEE");
-    }
-    if (!filterType.startsWith("CAT:") && filterType !== "ALL") {
+  function resolveDefaultNewType(enabledTypes) {
+    const list =
+      Array.isArray(enabledTypes) && enabledTypes.length
+        ? enabledTypes
+        : getEnabledMeetingTypes();
+    if (filterType !== "ALL" && list.some((t) => t.key === filterType)) {
       return getMeetingType(filterType);
     }
-    const allTypes = getAllMeetingTypes();
-    return allTypes[0] || getMeetingType("PLENARY_REGULAR");
+    return list[0] || getMeetingType("PLENARY_REGULAR");
   }
 
   function bindEvents() {
@@ -1072,10 +1095,7 @@
     if (createSessionInput) {
       createSessionInput.addEventListener("input", () => {
         createSessionTouched = true;
-        if (createTitleInput && !createTitleTouched) {
-          const currentTypeVal = createTypeSelect ? createTypeSelect.value : "PLENARY_REGULAR";
-          createTitleInput.value = buildSuggestedTitle(currentTypeVal, createSessionInput.value);
-        } else if (createTitleInput) {
+        if (createTitleInput) {
           const currentTypeVal = createTypeSelect ? createTypeSelect.value : "PLENARY_REGULAR";
           createTitleInput.value = buildSuggestedTitle(currentTypeVal, createSessionInput.value);
         }
@@ -1374,4 +1394,4 @@
       }
     });
   }
-})()
+})();
