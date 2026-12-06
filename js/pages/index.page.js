@@ -120,20 +120,12 @@
   function formatCompactMeetingLabel(item, typeInfo) {
     const typeRaw = hideAssemblyText(typeInfo?.subLabel || typeInfo?.label || item?.meetingType || "");
     const titleRaw = hideAssemblyText(item?.title || "");
-
     const combined = `${typeRaw} ${titleRaw}`;
-    if (/常務委員會|常委會/.test(combined)) {
-      return "常委會";
-    }
-    if (/定期會議|定期會/.test(combined)) {
-      return "定期會議";
-    }
-    if (/臨時會議|臨時會/.test(combined)) {
-      return "臨時會議";
-    }
-    if (/預備會議|預備會/.test(combined)) {
-      return "預備會議";
-    }
+
+    if (/常務委員會|常委會/.test(combined)) return "常委會";
+    if (/定期會議|定期會/.test(combined)) return "定期會議";
+    if (/臨時會議|臨時會/.test(combined)) return "臨時會議";
+    if (/預備會議|預備會/.test(combined)) return "預備會議";
 
     const withoutTerm = titleRaw
       .replace(/第\s*\d+\s*屆/g, "")
