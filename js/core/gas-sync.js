@@ -1,7 +1,7 @@
 /* Councildex GAS 同步核心：暫存先出、背景更新、樂觀寫入與佇列重試 */
 (function (global) {
   const DEFAULT_ENDPOINT_URL =
-    "https://script.google.com/macros/s/AKfycbwSM93F_kgCCtMhK1nIiIMZd-4QSwOiWLHY1EF0HYxLMDeeHQ258htc6935NJNMsdSiqA/exec";
+    "https://script.google.com/macros/s/AKfycbz6z5ii1R-yD4XC0jxO7rIwsgntyYTzscoq3B8WNe9HyiKNCYh5Fju9Imc-eoaqXhVwyg/exec";
 
   let endpointUrl = DEFAULT_ENDPOINT_URL;
   let isFlushingQueue = false;
