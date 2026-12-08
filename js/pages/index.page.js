@@ -275,10 +275,14 @@
   function normalizeMemosMap(rawMap) {
     const out = {};
     if (!rawMap || typeof rawMap !== "object") return out;
-    Object.keys(rawMap).forEach((dateKey) => {
+    const src = rawMap.data && typeof rawMap.data === "object" && !Array.isArray(rawMap.data)
+      ? rawMap.data
+      : rawMap;
+
+    Object.keys(src).forEach((dateKey) => {
       const iso = normalizeMeetingDate(dateKey);
       if (!iso) return;
-      const list = Array.isArray(rawMap[dateKey]) ? rawMap[dateKey] : [];
+      const list = Array.isArray(src[dateKey]) ? src[dateKey] : [];
       const cleaned = list
         .map((m, idx) => {
           if (typeof m === "string") {
@@ -318,13 +322,15 @@
     } catch (_e) {}
   }
 
-  function saveMemosToCache() {
+  function saveMemosToCache(options = {}) {
+    const syncGas = options.syncGas !== false;
     const normalized = normalizeMemosMap(dailyMemos);
     dailyMemos = normalized;
+
     if (window.CdxCacheStore && typeof window.CdxCacheStore.write === "function") {
       window.CdxCacheStore.write(MEMO_CACHE_KEY, normalized, {
         source: "calendar-memo",
-        pendingSync: false
+        pendingSync: syncGas
       });
     }
     try {
@@ -333,6 +339,31 @@
         JSON.stringify({ data: normalized, updatedAt: Date.now() })
       );
     } catch (_e) {}
+
+    if (syncGas && window.CdxGasSync && typeof window.CdxGasSync.mutateOptimistic === "function") {
+      window.CdxGasSync.mutateOptimistic({
+        cacheKey: MEMO_CACHE_KEY,
+        action: "saveDailyMemos",
+        payload: normalized,
+        applyOptimistic: () => normalizeMemosMap(normalized),
+        onOptimistic: (nextVal) => {
+          dailyMemos = normalizeMemosMap(nextVal);
+        },
+        onCommitted: (res) => {
+          const committed = res && typeof res === "object" ? normalizeMemosMap(res) : normalized;
+          if (Object.keys(committed).length > 0 || Object.keys(normalized).length === 0) {
+            dailyMemos = committed;
+            if (window.CdxCacheStore && typeof window.CdxCacheStore.write === "function") {
+              window.CdxCacheStore.write(MEMO_CACHE_KEY, dailyMemos, {
+                source: "gas",
+                pendingSync: false
+              });
+            }
+            renderCalendar();
+          }
+        }
+      });
+    }
   }
 
   function getMemosForDate(isoStr) {
@@ -351,7 +382,7 @@
       text: clean
     });
     dailyMemos[key] = current;
-    saveMemosToCache();
+    saveMemosToCache({ syncGas: true });
   }
 
   function removeMemoForDate(isoStr, memoId) {
@@ -363,7 +394,7 @@
     } else {
       delete dailyMemos[key];
     }
-    saveMemosToCache();
+    saveMemosToCache({ syncGas: true });
   }
 
   function formatDateISO(dateObj) {
@@ -1284,6 +1315,29 @@
   }
 
   if (window.CdxGasSync && typeof window.CdxGasSync.loadWithCache === "function") {
+    window.CdxGasSync
+      .loadWithCache({
+        cacheKey: MEMO_CACHE_KEY,
+        action: "getDailyMemos",
+        fallbackData: dailyMemos,
+        onCached: (cachedVal) => {
+          dailyMemos = normalizeMemosMap(cachedVal);
+          renderCalendar();
+        },
+        onSynced: (freshVal) => {
+          if (freshVal && typeof freshVal === "object") {
+            const normalizedFresh = normalizeMemosMap(freshVal);
+            if (Object.keys(normalizedFresh).length > 0 || Object.keys(dailyMemos).length === 0) {
+              dailyMemos = normalizedFresh;
+              renderCalendar();
+            }
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn("背景同步當日備忘錄失敗，沿用本機設定:", err);
+      });
+
     window.CdxGasSync
       .loadWithCache({
         cacheKey: TERM_CACHE_KEY,
