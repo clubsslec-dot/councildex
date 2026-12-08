@@ -1,562 +1,534 @@
-/* 會議準備流程區塊互動：精簡承辦人欄位、阻止自動建議、點開右側下拉選單才顯示各單位人員、支援多位承辦人與再次點選取消指派 */
-(function () {
-  const ROSTER_CACHE_KEY = "council_roster_items";
-  let openPickerKey = "";
+/* 會議準備流程核心模組：依會議 ID 獨立儲存流程與承辦人、自動對應最近未召開會議、本機暫存與 GAS 同步 */
+(function (global) {
+  "use strict";
 
-  function escapeHtml(value) {
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  const STORAGE_KEY = "meeting_prep_workflow_v2";
+  const MINUTES_CACHE_KEY = "minutes_board_items";
+  const GAS_GET_ACTION = "getMeetingPrepWorkflow";
+  const GAS_SAVE_ACTION = "saveMeetingPrepWorkflow";
+  const EVENT_NAME = "cdx:meeting-prep-changed";
+  const FW_SPACE = "\u3000";
+
+  const CHINESE_NUMS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+
+  function toChineseStep(indexOneBased) {
+    const n = Math.max(1, parseInt(indexOneBased, 10) || 1);
+    if (n <= 10) return `第${CHINESE_NUMS[n]}步`;
+    if (n < 20) return `第十${n === 10 ? "" : CHINESE_NUMS[n - 10]}步`;
+    const tens = Math.floor(n / 10);
+    const ones = n % 10;
+    return `第${CHINESE_NUMS[tens]}十${ones ? CHINESE_NUMS[ones] : ""}步`;
   }
 
-  function extractThreeDigitClassCode(label) {
-    const str = String(label || "").trim();
-    const match = /(?:^|[^\d])([1-9]\d{2})(?!\d)/.exec(str);
-    return match ? Number(match[1]) : null;
-  }
-
-  function compareAssigneeSort(a, b) {
-    const nameA = String(a || "").trim();
-    const nameB = String(b || "").trim();
-    const classA = extractThreeDigitClassCode(nameA);
-    const classB = extractThreeDigitClassCode(nameB);
-
-    if (classA !== null && classB !== null) {
-      if (classA !== classB) return classA - classB;
-      return nameA.localeCompare(nameB, "zh-Hant");
-    }
-    if (classA !== null) return -1;
-    if (classB !== null) return 1;
-    return nameA.localeCompare(nameB, "zh-Hant");
-  }
-
-  function extractConcurrentList(member) {
-    if (!member) return [];
-    if (Array.isArray(member.concurrentList)) {
-      return member.concurrentList.map((x) => String(x || "").trim()).filter(Boolean);
-    }
-    if (typeof member.concurrentList === "string" && member.concurrentList.trim()) {
-      const raw = member.concurrentList.trim();
-      if (raw.startsWith("[")) {
-        try {
-          const arr = JSON.parse(raw);
-          if (Array.isArray(arr)) {
-            return arr.map((x) => String(x || "").trim()).filter(Boolean);
+  function createBaseStages(mode) {
+    const isCommittee = mode === "COMMITTEE";
+    return [
+      {
+        id: "pre",
+        phase: "一、會議前流程",
+        shortLabel: "會前準備",
+        summary: "確認時間地點與通知單，公開資料並完成場佈與領物",
+        items: [
+          { id: "pre-1", stepLabel: "第一步", text: "確認時間地點", assignee: "", done: false },
+          { id: "pre-2", stepLabel: "第二步", text: "準備會議通知單", assignee: "", done: false },
+          { id: "pre-3", stepLabel: "第三步", text: "發放會議通知單", assignee: "", done: false },
+          { id: "pre-4", stepLabel: "第四步", text: "公開會議資料", assignee: "", done: false },
+          ...(isCommittee
+            ? []
+            : [
+                {
+                  id: "pre-5",
+                  stepLabel: "第五步",
+                  text: "於開會前幾節下課通知學務處進行廣播",
+                  assignee: "",
+                  done: false
+                },
+                {
+                  id: "pre-6",
+                  stepLabel: "第六步",
+                  text: "於開會前幾節下課通知校長秘書將使用大會議室（如果有借用）",
+                  assignee: "",
+                  done: false
+                }
+              ]),
+          {
+            id: isCommittee ? "pre-5" : "pre-7",
+            stepLabel: toChineseStep(isCommittee ? 5 : 7),
+            text: "領取資訊盒（借用非大會議室）",
+            assignee: "",
+            done: false
+          },
+          ...(isCommittee
+            ? []
+            : [
+                {
+                  id: "pre-8",
+                  stepLabel: "第八步",
+                  text: "於學務處領取班級牌",
+                  assignee: "",
+                  done: false
+                }
+              ]),
+          {
+            id: isCommittee ? "pre-6" : "pre-9",
+            stepLabel: toChineseStep(isCommittee ? 6 : 9),
+            text: "進行場佈（開燈、放置簽到表等）",
+            assignee: "",
+            done: false
           }
-        } catch (_e) {
-          return raw.split(/[,，、;；\u3000]+/).map((s) => s.trim()).filter(Boolean);
-        }
+        ]
+      },
+      {
+        id: "during",
+        phase: "二、會議中流程",
+        shortLabel: "會中進行",
+        summary: "掌握議程推進與決議事項，確實記錄開會過程",
+        items: [
+          {
+            id: "dur-1",
+            stepLabel: "第一步",
+            text: "紀錄開會過程（紀錄組）",
+            assignee: "",
+            done: false
+          }
+        ]
+      },
+      {
+        id: "post",
+        phase: "三、會議後流程",
+        shortLabel: "會後整理",
+        summary: "回收與點收簽到表、選票與場地物品，並完成會議紀錄",
+        items: [
+          { id: "post-1", stepLabel: "第一步", text: "掃描簽到表", assignee: "", done: false },
+          ...(isCommittee
+            ? []
+            : [{ id: "post-2", stepLabel: "第二步", text: "收拾班級牌", assignee: "", done: false }]),
+          {
+            id: isCommittee ? "post-2" : "post-3",
+            stepLabel: toChineseStep(isCommittee ? 2 : 3),
+            text: "簽到表送至社團組",
+            assignee: "",
+            done: false
+          },
+          {
+            id: isCommittee ? "post-3" : "post-4",
+            stepLabel: toChineseStep(isCommittee ? 3 : 4),
+            text: "選票送至社團組封存（若有選舉）",
+            assignee: "",
+            done: false
+          },
+          {
+            id: isCommittee ? "post-4" : "post-5",
+            stepLabel: toChineseStep(isCommittee ? 4 : 5),
+            text: "關燈、關門",
+            assignee: "",
+            done: false
+          },
+          {
+            id: isCommittee ? "post-5" : "post-6",
+            stepLabel: toChineseStep(isCommittee ? 5 : 6),
+            text: "製作會議紀錄",
+            assignee: "",
+            done: false
+          }
+        ]
       }
-      return raw.split(/[,，、;；\u3000]+/).map((s) => s.trim()).filter(Boolean);
+    ];
+  }
+
+  function normalizeAssigneeText(rawAssignee) {
+    const clean = String(rawAssignee || "").trim();
+    if (!clean || clean === "紀錄組") return "";
+    return clean;
+  }
+
+  function normalizeItem(raw, idx) {
+    const item = raw && typeof raw === "object" ? raw : {};
+    return {
+      id: String(item.id || `prep-step-${Date.now()}-${idx}`),
+      stepLabel: String(item.stepLabel || toChineseStep(idx + 1)),
+      text: String(item.text || "").trim(),
+      assignee: normalizeAssigneeText(item.assignee),
+      done: Boolean(item.done)
+    };
+  }
+
+  function normalizeWorkflow(raw, mode) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const defaults = createBaseStages(mode);
+    const rawStages = Array.isArray(src.stages) ? src.stages : defaults;
+    const stages = defaults.map((defStage) => {
+      const matched = rawStages.find((s) => s && s.id === defStage.id) || {};
+      const list = Array.isArray(matched.items) ? matched.items : defStage.items;
+      return {
+        id: defStage.id,
+        phase: String(matched.phase || defStage.phase),
+        shortLabel: String(matched.shortLabel || defStage.shortLabel),
+        summary: String(matched.summary || defStage.summary),
+        items: list
+          .map((it, idx) => normalizeItem(it, idx))
+          .filter((it) => it.text.length > 0)
+      };
+    });
+    return {
+      stages,
+      note: String(src.note || "以上部分流程不一定具有先後之優先順序，可視情況調整。")
+    };
+  }
+
+  function unwrapStorePayload(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.prepStore && typeof raw.prepStore === "object") return raw.prepStore;
+    if (raw.data && typeof raw.data === "object" && raw.data.prepStore) return raw.data.prepStore;
+    if (raw.data && typeof raw.data === "object" && raw.data.tables) return raw.data;
+    if (raw.tables && typeof raw.tables === "object") return raw;
+    return null;
+  }
+
+  function normalizeStore(raw) {
+    const unwrapped = unwrapStorePayload(raw);
+    const src = unwrapped && typeof unwrapped === "object" ? unwrapped : {};
+    const selectedMeetingId = String(src.selectedMeetingId || "AUTO").trim() || "AUTO";
+    const tables = {};
+    const rawTables = src.tables && typeof src.tables === "object" ? src.tables : {};
+    Object.keys(rawTables).forEach((key) => {
+      const mode = /COMMITTEE/i.test(key) ? "COMMITTEE" : "PLENARY";
+      tables[key] = normalizeWorkflow(rawTables[key], mode);
+    });
+    if (!tables.DEFAULT_PLENARY) {
+      tables.DEFAULT_PLENARY = normalizeWorkflow(null, "PLENARY");
     }
-    return [];
-  }
-
-  function getActiveDepartmentNames() {
-    const names = new Set(["秘書處", "議事處", "議事組"]);
-    if (window.CdxOrgStructure && typeof window.CdxOrgStructure.getUnits === "function") {
-      window.CdxOrgStructure.getUnits().forEach((u) => {
-        if (u && u.name) names.add(String(u.name).trim());
-      });
+    if (!tables.DEFAULT_COMMITTEE) {
+      tables.DEFAULT_COMMITTEE = normalizeWorkflow(null, "COMMITTEE");
     }
-    return Array.from(names).filter(Boolean);
+    return {
+      selectedMeetingId,
+      tables
+    };
   }
 
-  function isEligibleAssigneeMember(member, deptNames) {
-    if (!member || typeof member !== "object") return false;
-    const personName = String(member.name || "").trim();
-    if (!personName) return false;
-
-    const dept = String(member.department || "").trim();
-    const committee = String(member.committee || "").trim();
-    const roleTitle = String(member.roleTitle || "").trim();
-    const concurrents = extractConcurrentList(member);
-    const combinedText = [dept, committee, roleTitle, concurrents.join(" ")].join(" ");
-
-    const belongsToDept =
-      (dept && deptNames.includes(dept)) ||
-      (committee && deptNames.includes(committee)) ||
-      deptNames.some((d) => combinedText.includes(d));
-
-    const hasTargetConcurrentOrRole =
-      /議長|秘書長|副秘書長|秘書/.test(combinedText) ||
-      concurrents.some(
-        (c) =>
-          /議長|秘書長|副秘書長|秘書/.test(c) ||
-          deptNames.some((d) => c.includes(d))
-      );
-
-    return belongsToDept || hasTargetConcurrentOrRole;
+  function cloneStore(store) {
+    return normalizeStore(JSON.parse(JSON.stringify(store || {})));
   }
 
-  function getGroupedAssigneeCandidates() {
-    const deptNames = getActiveDepartmentNames();
-    const groupsMap = new Map();
+  function formatDateISO(dateObj) {
+    if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "";
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
 
-    function ensureGroup(groupName) {
-      const label = String(groupName || "其他單位").trim() || "其他單位";
-      if (!groupsMap.has(label)) {
-        groupsMap.set(label, { label, members: [], seen: new Set() });
+  function cleanTitle(rawTitle) {
+    return String(rawTitle || "")
+      .replace(/大會\s*定期會議/g, "定期會議")
+      .replace(/大會\s*預備會議/g, "預備會議")
+      .replace(/大會\s*臨時會議/g, "臨時會議")
+      .replace(/常務委員會/g, "常委會")
+      .replace(/\s*大會\s*/g, FW_SPACE)
+      .trim();
+  }
+
+  function getMeetingsFromCache() {
+    if (!global.CdxCacheStore || typeof global.CdxCacheStore.read !== "function") return [];
+    const cached = global.CdxCacheStore.read(MINUTES_CACHE_KEY);
+    const list = Array.isArray(cached && cached.data) ? cached.data : [];
+    return list.map((m, idx) => {
+      const dates = [];
+      if (Array.isArray(m.meetingDates)) {
+        m.meetingDates.forEach((d) => {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || "").trim())) dates.push(String(d).trim());
+        });
       }
-      return groupsMap.get(label);
-    }
-
-    function addMemberToGroup(groupName, rawName) {
-      const clean = String(rawName || "").trim();
-      if (!clean || clean === "未指派" || clean === "待指派") return;
-      const g = ensureGroup(groupName);
-      const key = clean.toLowerCase();
-      if (g.seen.has(key)) return;
-      g.seen.add(key);
-      g.members.push(clean);
-    }
-
-    if (window.CdxCacheStore && typeof window.CdxCacheStore.read === "function") {
-      const rosterCache = window.CdxCacheStore.read(ROSTER_CACHE_KEY);
-      const rosterRows = Array.isArray(rosterCache && rosterCache.data) ? rosterCache.data : [];
-      rosterRows.forEach((member) => {
-        if (!isEligibleAssigneeMember(member, deptNames)) return;
-        const unitLabel =
-          String(member.department || "").trim() ||
-          String(member.committee || "").trim() ||
-          String(member.roleTitle || "").trim() ||
-          "秘書與議事人員";
-        addMemberToGroup(unitLabel, member.name);
-      });
-    }
-
-    if (!groupsMap.size) {
-      ["林冠宇", "陳姿穎", "張哲瑋", "黃佩珊", "吳承翰"].forEach((name) =>
-        addMemberToGroup("秘書與議事人員", name)
-      );
-    }
-
-    return Array.from(groupsMap.values())
-      .map((grp) => ({
-        label: grp.label,
-        members: grp.members.slice().sort(compareAssigneeSort)
-      }))
-      .sort((a, b) => compareAssigneeSort(a.label, b.label));
-  }
-
-  function parseAssigneeList(rawVal) {
-    return String(rawVal || "")
-      .split(/[,，、;；/／\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-
-  function toggleAssigneeInValue(currentRaw, personName) {
-    const target = String(personName || "").trim();
-    if (!target) return String(currentRaw || "").trim();
-    const list = parseAssigneeList(currentRaw);
-    const idx = list.findIndex((item) => item.toLowerCase() === target.toLowerCase());
-    if (idx >= 0) {
-      list.splice(idx, 1);
-    } else {
-      list.push(target);
-    }
-    return list.sort(compareAssigneeSort).join("、");
-  }
-
-  function formatMeetingOptionLabel(m) {
-    const datePart = m.dates && m.dates.length ? m.dates.join("、") : "未定日期";
-    return `${m.title}（${datePart}）`;
-  }
-
-  function renderAssigneeDropdown(pickerKey, currentAssigneeVal) {
-    if (openPickerKey !== pickerKey) return "";
-    const selectedList = parseAssigneeList(currentAssigneeVal);
-    const groups = getGroupedAssigneeCandidates();
-
-    const groupsHtml = groups
-      .map(
-        (grp) => `
-          <div class="cdx-prep-dropdown-group">
-            <div class="cdx-prep-dropdown-group-title">${escapeHtml(grp.label)}</div>
-            <div class="cdx-prep-dropdown-options">
-              ${grp.members
-                .map((person) => {
-                  const active = selectedList.some(
-                    (s) => s.toLowerCase() === person.toLowerCase()
-                  );
-                  return `
-                    <button
-                      type="button"
-                      class="cdx-prep-dropdown-option${active ? " is-selected" : ""}"
-                      data-prep-select-person="${escapeHtml(person)}"
-                    >
-                      <span>${escapeHtml(person)}</span>
-                      <span class="cdx-prep-dropdown-check">${active ? "已指派" : ""}</span>
-                    </button>
-                  `;
-                })
-                .join("")}
-            </div>
-          </div>
-        `
-      )
-      .join("");
-
-    return `
-      <div class="cdx-prep-dropdown-menu" role="listbox" aria-label="選擇承辦人">
-        ${groupsHtml || `<div class="cdx-prep-dropdown-empty">目前沒有可選取的單位人員</div>`}
-      </div>
-    `;
-  }
-
-  function syncPickerButtonsByEl(pickerEl, currentVal) {
-    if (!pickerEl) return;
-    const selectedList = parseAssigneeList(currentVal);
-    pickerEl.querySelectorAll("[data-prep-select-person]").forEach((btn) => {
-      const person = btn.getAttribute("data-prep-select-person") || "";
-      const isSel = selectedList.some((s) => s.toLowerCase() === person.toLowerCase());
-      btn.classList.toggle("is-selected", isSel);
-      const checkSpan = btn.querySelector(".cdx-prep-dropdown-check");
-      if (checkSpan) checkSpan.textContent = isSel ? "已指派" : "";
+      if (!dates.length && /^\d{4}-\d{2}-\d{2}$/.test(String(m.meetingDate || "").trim())) {
+        dates.push(String(m.meetingDate).trim());
+      }
+      dates.sort();
+      const t = String(m.meetingType || m.title || "");
+      const isCommittee = /COMMITTEE|常務委員會|常委會/i.test(t);
+      return {
+        id: String(m.id || `meeting-${idx}`),
+        title: cleanTitle(m.title) || "未命名會議",
+        meetingType: t,
+        isCommittee,
+        dates,
+        primaryDate: dates[0] || "",
+        latestDate: dates[dates.length - 1] || dates[0] || "",
+        assignee: String(m.assignee || "").trim(),
+        status: String(m.status || "").trim()
+      };
     });
   }
 
-  function syncActivePickerSelection(container) {
-    if (!openPickerKey) return;
-    const pickers = container.querySelectorAll(".cdx-prep-assignee-picker");
-    pickers.forEach((pickerEl) => {
-      if (pickerEl.getAttribute("data-picker-key") !== openPickerKey) return;
-      const inputEl = pickerEl.querySelector("input");
-      syncPickerButtonsByEl(pickerEl, inputEl ? inputEl.value : "");
-    });
-  }
-
-  function renderPrepSection() {
-    const container = document.querySelector("[data-meeting-prep-mount]");
-    if (!container || !window.CdxMeetingPrep) return;
-
-    const ctx = window.CdxMeetingPrep.getContext();
-    const wf = ctx.workflow;
-    const activeLabel = ctx.meeting
-      ? `${ctx.meeting.title}（${ctx.meeting.dates.join("、") || "未定日期"}）`
-      : ctx.selectedMeetingId === "DEFAULT_COMMITTEE"
-        ? "常委會預設範本"
-        : "大會預設範本";
-
-    const autoHint =
-      ctx.selectedMeetingId === "AUTO" && ctx.meeting
-        ? `已自動對應最近且尚未召開的會議：${activeLabel}`
-        : `目前獨立表格：${activeLabel}`;
-
-    const meetingOptionsHtml = [
-      `<option value="AUTO" ${ctx.selectedMeetingId === "AUTO" ? "selected" : ""}>自動對應（最近未召開會議）</option>`,
-      ...(ctx.meetings || []).map(
-        (m) =>
-          `<option value="${escapeHtml(m.id)}" ${ctx.selectedMeetingId === m.id ? "selected" : ""}>${escapeHtml(formatMeetingOptionLabel(m))}</option>`
-      ),
-      `<option value="DEFAULT_PLENARY" ${ctx.selectedMeetingId === "DEFAULT_PLENARY" ? "selected" : ""}>大會預設範本</option>`,
-      `<option value="DEFAULT_COMMITTEE" ${ctx.selectedMeetingId === "DEFAULT_COMMITTEE" ? "selected" : ""}>常委會預設範本</option>`
-    ].join("");
-
-    const stagesHtml = wf.stages
-      .map((stage) => {
-        const doneCount = stage.items.filter((it) => it.done).length;
-
-        const stepsHtml = stage.items
-          .map((it) => {
-            const pickerKey = `step:${stage.id}:${it.id}`;
-            const isOpen = openPickerKey === pickerKey;
-            return `
-              <li class="cdx-prep-step-item${it.done ? " is-done" : ""}${isOpen ? " is-menu-open" : ""}" data-prep-item-id="${escapeHtml(it.id)}">
-                <div class="cdx-prep-step-main">
-                  <label class="cdx-prep-check-label">
-                    <input
-                      type="checkbox"
-                      data-prep-toggle
-                      data-stage-id="${escapeHtml(stage.id)}"
-                      data-item-id="${escapeHtml(it.id)}"
-                      ${it.done ? "checked" : ""}
-                    />
-                    <span class="cdx-prep-step-badge">${escapeHtml(it.stepLabel)}</span>
-                    <span class="cdx-prep-step-text">${escapeHtml(it.text)}</span>
-                  </label>
-                  <button
-                    type="button"
-                    class="cdx-prep-remove-btn"
-                    data-prep-remove
-                    data-stage-id="${escapeHtml(stage.id)}"
-                    data-item-id="${escapeHtml(it.id)}"
-                    title="刪除此步驟"
-                  >移除</button>
-                </div>
-
-                <div class="cdx-prep-assignee-picker" data-picker-key="${escapeHtml(pickerKey)}">
-                  <div class="cdx-prep-assignee-row">
-                    <span class="cdx-prep-assignee-label">承辦人</span>
-                    <div class="cdx-prep-combo-box">
-                      <input
-                        type="text"
-                        class="cdx-input cdx-prep-assignee-input"
-                        autocomplete="off"
-                        autocorrect="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        placeholder="可輸入多位承辦人（以、分隔）"
-                        value="${escapeHtml(it.assignee || "")}"
-                        data-prep-assignee
-                        data-stage-id="${escapeHtml(stage.id)}"
-                        data-item-id="${escapeHtml(it.id)}"
-                      />
-                      <button
-                        type="button"
-                        class="cdx-prep-dropdown-toggle"
-                        data-prep-toggle-dropdown
-                        data-picker-key="${escapeHtml(pickerKey)}"
-                        aria-expanded="${isOpen ? "true" : "false"}"
-                        title="展開各單位人員選單"
-                      >▾</button>
-                    </div>
-                  </div>
-                  ${renderAssigneeDropdown(pickerKey, it.assignee || "")}
-                </div>
-              </li>
-            `;
-          })
-          .join("");
-
-        const addPickerKey = `add:${stage.id}`;
-        const isAddOpen = openPickerKey === addPickerKey;
-
-        return `
-          <article class="cdx-phase-card cdx-prep-phase-card${isAddOpen ? " is-menu-open" : ""}" data-stage-id="${escapeHtml(stage.id)}">
-            <div class="cdx-phase-head">
-              <span class="cdx-phase-title">${escapeHtml(stage.phase)}</span>
-              <span class="cdx-type-config-meta">${doneCount}/${stage.items.length} 完成</span>
-            </div>
-            <div class="cdx-phase-desc">${escapeHtml(stage.summary)}</div>
-
-            <ul class="cdx-prep-step-list">
-              ${stepsHtml || `<li class="cdx-agenda-meta">此階段目前尚無步驟，可於下方手動新增。</li>`}
-            </ul>
-
-            <form class="cdx-prep-add-form" data-prep-add-form="${escapeHtml(stage.id)}">
-              <input
-                type="text"
-                class="cdx-input"
-                name="stepText"
-                autocomplete="off"
-                placeholder="新增此階段步驟..."
-                required
-              />
-              <div class="cdx-prep-assignee-picker cdx-prep-add-picker" data-picker-key="${escapeHtml(addPickerKey)}">
-                <div class="cdx-prep-combo-box">
-                  <input
-                    type="text"
-                    class="cdx-input cdx-prep-assignee-input"
-                    name="assignee"
-                    autocomplete="off"
-                    autocorrect="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    placeholder="承辦人（可多位）"
-                    data-prep-add-assignee
-                  />
-                  <button
-                    type="button"
-                    class="cdx-prep-dropdown-toggle"
-                    data-prep-toggle-dropdown
-                    data-picker-key="${escapeHtml(addPickerKey)}"
-                    aria-expanded="${isAddOpen ? "true" : "false"}"
-                    title="展開各單位人員選單"
-                  >▾</button>
-                </div>
-                ${renderAssigneeDropdown(addPickerKey, "")}
-              </div>
-              <button type="submit" class="cdx-btn-secondary">新增步驟</button>
-            </form>
-          </article>
-        `;
+  function findNearestUpcomingMeeting(meetings) {
+    const todayStr = formatDateISO(new Date());
+    const upcoming = (Array.isArray(meetings) ? meetings : [])
+      .map((m) => {
+        const nextDate = m.dates.find((d) => d >= todayStr) || (m.latestDate >= todayStr ? m.latestDate : "");
+        return nextDate ? Object.assign({}, m, { upcomingDate: nextDate }) : null;
       })
-      .join("");
+      .filter(Boolean)
+      .sort((a, b) => a.upcomingDate.localeCompare(b.upcomingDate));
 
-    container.innerHTML = `
-      <div class="cdx-section-head">
-        <div>
-          <h2 class="cdx-section-title">會議準備流程</h2>
-          <p class="cdx-phase-desc" style="margin-top: 4px;">${escapeHtml(autoHint)}</p>
-        </div>
+    if (upcoming.length > 0) return upcoming[0];
 
-        <div class="cdx-prep-toolbar">
-          <select class="cdx-select cdx-prep-meeting-select" data-prep-meeting-select aria-label="選擇會議準備表格">
-            ${meetingOptionsHtml}
-          </select>
-          <button type="button" class="cdx-btn-secondary" data-prep-reset>還原此表預設</button>
-          <button type="button" class="cdx-btn-primary" data-prep-upload-gas>上傳至 GAS</button>
-        </div>
-      </div>
-
-      <div class="cdx-lifecycle-grid cdx-prep-grid-top">
-        ${stagesHtml}
-      </div>
-
-      <p class="cdx-prep-footnote">${escapeHtml(wf.note)}</p>
-    `;
-
-    syncActivePickerSelection(container);
+    const sortedAll = (Array.isArray(meetings) ? meetings : [])
+      .filter((m) => m.latestDate)
+      .sort((a, b) => b.latestDate.localeCompare(a.latestDate));
+    return sortedAll[0] || null;
   }
 
-  function bindPrepEvents() {
-    const container = document.querySelector("[data-meeting-prep-mount]");
-    if (!container || !window.CdxMeetingPrep) return;
+  let store = cloneStore(null);
 
-    document.addEventListener("mousedown", (e) => {
-      if (!openPickerKey) return;
-      if (e.target.closest(".cdx-prep-assignee-picker")) return;
-      openPickerKey = "";
-      renderPrepSection();
-    });
-
-    container.addEventListener("mousedown", (e) => {
-      const toggleBtn = e.target.closest("[data-prep-toggle-dropdown]");
-      if (toggleBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        const key = toggleBtn.getAttribute("data-picker-key") || "";
-        openPickerKey = openPickerKey === key ? "" : key;
-        renderPrepSection();
-        return;
+  function readLocalStore() {
+    if (global.CdxCacheStore && typeof global.CdxCacheStore.read === "function") {
+      const cached = global.CdxCacheStore.read(STORAGE_KEY);
+      if (cached && cached.data) return normalizeStore(cached.data);
+    }
+    try {
+      const raw = global.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return normalizeStore(parsed && parsed.data ? parsed.data : parsed);
       }
+    } catch (_e) {}
+    return null;
+  }
 
-      const personBtn = e.target.closest("[data-prep-select-person]");
-      if (personBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        const person = personBtn.getAttribute("data-prep-select-person") || "";
-        const pickerEl = personBtn.closest(".cdx-prep-assignee-picker");
-        const inputEl = pickerEl ? pickerEl.querySelector("input") : null;
-        if (!inputEl) return;
-
-        const nextVal = toggleAssigneeInValue(inputEl.value, person);
-        inputEl.value = nextVal;
-        syncPickerButtonsByEl(pickerEl, nextVal);
-
-        if (inputEl.hasAttribute("data-prep-assignee")) {
-          const stageId = inputEl.getAttribute("data-stage-id");
-          const itemId = inputEl.getAttribute("data-item-id");
-          window.CdxMeetingPrep.updateAssignee(stageId, itemId, nextVal);
-        }
-      }
-    });
-
-    container.addEventListener("change", (e) => {
-      const sel = e.target.closest("[data-prep-meeting-select]");
-      if (sel) {
-        openPickerKey = "";
-        window.CdxMeetingPrep.setSelectedMeeting(sel.value);
-        renderPrepSection();
-        return;
-      }
-
-      const cb = e.target.closest("[data-prep-toggle]");
-      if (cb) {
-        window.CdxMeetingPrep.toggleItemDone(
-          cb.getAttribute("data-stage-id"),
-          cb.getAttribute("data-item-id"),
-          cb.checked
-        );
-        return;
-      }
-
-      const assigneeInput = e.target.closest("[data-prep-assignee]");
-      if (assigneeInput) {
-        window.CdxMeetingPrep.updateAssignee(
-          assigneeInput.getAttribute("data-stage-id"),
-          assigneeInput.getAttribute("data-item-id"),
-          assigneeInput.value
-        );
-      }
-    });
-
-    container.addEventListener("focusout", (e) => {
-      const assigneeInput = e.target.closest("[data-prep-assignee]");
-      if (!assigneeInput) return;
-      window.CdxMeetingPrep.updateAssignee(
-        assigneeInput.getAttribute("data-stage-id"),
-        assigneeInput.getAttribute("data-item-id"),
-        assigneeInput.value
+  function writeLocalStore(nextStore, meta) {
+    const normalized = cloneStore(nextStore);
+    if (global.CdxCacheStore && typeof global.CdxCacheStore.write === "function") {
+      global.CdxCacheStore.write(
+        STORAGE_KEY,
+        normalized,
+        Object.assign({ source: "meeting-prep", pendingSync: false }, meta || {})
       );
-    });
+    }
+    try {
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify({ data: normalized, updatedAt: Date.now() }));
+    } catch (_e) {}
+  }
 
-    container.addEventListener("submit", (e) => {
-      const form = e.target.closest("[data-prep-add-form]");
-      if (!form) return;
-      e.preventDefault();
-      const stageId = form.getAttribute("data-prep-add-form");
-      const fd = new FormData(form);
-      const stepText = String(fd.get("stepText") || "").trim();
-      const assignee = String(fd.get("assignee") || "").trim();
-      if (!stepText) return;
+  function emitChanged(detail) {
+    if (typeof global.dispatchEvent === "function" && typeof global.CustomEvent === "function") {
+      global.dispatchEvent(new global.CustomEvent(EVENT_NAME, { detail: detail || {} }));
+    }
+  }
 
-      openPickerKey = "";
-      window.CdxMeetingPrep.addStep(stageId, { text: stepText, assignee });
-      form.reset();
-    });
+  function ensureTableKey(tableKey, meetings) {
+    const key = String(tableKey || "").trim();
+    if (!store.tables[key]) {
+      const matchedMeeting = (meetings || []).find((m) => m.id === key);
+      const mode = matchedMeeting && matchedMeeting.isCommittee ? "COMMITTEE" : "PLENARY";
+      store.tables[key] = normalizeWorkflow(null, mode);
+    }
+    return key;
+  }
 
-    container.addEventListener("click", async (e) => {
-      if (e.target.closest("[data-prep-toggle-dropdown], [data-prep-select-person]")) {
-        e.preventDefault();
-        return;
+  function resolveActiveContext() {
+    const meetings = getMeetingsFromCache();
+    const selected = store.selectedMeetingId || "AUTO";
+
+    if (selected === "DEFAULT_PLENARY" || selected === "DEFAULT_COMMITTEE") {
+      const key = ensureTableKey(selected, meetings);
+      return {
+        mode: "PRESET",
+        selectedMeetingId: selected,
+        tableKey: key,
+        isAutoMatched: false,
+        meeting: null,
+        meetings,
+        workflow: normalizeWorkflow(store.tables[key], selected === "DEFAULT_COMMITTEE" ? "COMMITTEE" : "PLENARY")
+      };
+    }
+
+    if (selected === "AUTO") {
+      const nearest = findNearestUpcomingMeeting(meetings);
+      if (nearest) {
+        const key = ensureTableKey(nearest.id, meetings);
+        return {
+          mode: "AUTO",
+          selectedMeetingId: "AUTO",
+          tableKey: key,
+          isAutoMatched: true,
+          meeting: nearest,
+          meetings,
+          workflow: normalizeWorkflow(store.tables[key], nearest.isCommittee ? "COMMITTEE" : "PLENARY")
+        };
       }
+      const key = ensureTableKey("DEFAULT_PLENARY", meetings);
+      return {
+        mode: "AUTO",
+        selectedMeetingId: "AUTO",
+        tableKey: key,
+        isAutoMatched: false,
+        meeting: null,
+        meetings,
+        workflow: normalizeWorkflow(store.tables[key], "PLENARY")
+      };
+    }
 
-      const removeBtn = e.target.closest("[data-prep-remove]");
-      if (removeBtn) {
-        openPickerKey = "";
-        window.CdxMeetingPrep.removeStep(
-          removeBtn.getAttribute("data-stage-id"),
-          removeBtn.getAttribute("data-item-id")
-        );
-        return;
-      }
+    const found = meetings.find((m) => m.id === selected) || null;
+    const key = ensureTableKey(selected, meetings);
+    return {
+      mode: "SPECIFIC",
+      selectedMeetingId: selected,
+      tableKey: key,
+      isAutoMatched: false,
+      meeting: found,
+      meetings,
+      workflow: normalizeWorkflow(store.tables[key], found && found.isCommittee ? "COMMITTEE" : "PLENARY")
+    };
+  }
 
-      const resetBtn = e.target.closest("[data-prep-reset]");
-      if (resetBtn) {
-        openPickerKey = "";
-        await window.CdxMeetingPrep.resetCurrentTable();
-        renderPrepSection();
-        return;
-      }
+  function commitStore(nextStore, options) {
+    const opts = Object.assign({ syncGas: true, emit: true }, options || {});
+    store = cloneStore(nextStore);
+    writeLocalStore(store, { pendingSync: Boolean(opts.syncGas) });
+    if (opts.emit) emitChanged({ data: cloneStore(store) });
 
-      const uploadBtn = e.target.closest("[data-prep-upload-gas]");
-      if (uploadBtn) {
-        const originText = uploadBtn.textContent;
-        uploadBtn.disabled = true;
-        uploadBtn.textContent = "上傳中...";
-        if (window.CdxLoadingBar) window.CdxLoadingBar.start();
-        try {
-          await window.CdxMeetingPrep.uploadToGas();
-          uploadBtn.textContent = "已上傳 GAS";
-        } catch (err) {
-          console.error("上傳會議準備流程至 GAS 失敗:", err);
-          uploadBtn.textContent = "上傳失敗（已暫存）";
-        } finally {
-          if (window.CdxLoadingBar) window.CdxLoadingBar.done();
-          window.setTimeout(() => {
-            uploadBtn.disabled = false;
-            uploadBtn.textContent = originText;
-          }, 1500);
+    if (opts.syncGas && global.CdxGasSync && typeof global.CdxGasSync.mutateOptimistic === "function") {
+      return global.CdxGasSync.mutateOptimistic({
+        cacheKey: STORAGE_KEY,
+        action: GAS_SAVE_ACTION,
+        payload: { prepStore: cloneStore(store) },
+        applyOptimistic: () => cloneStore(store),
+        onOptimistic: (optData) => {
+          store = normalizeStore(optData);
+        },
+        onCommitted: (res) => {
+          const committed = unwrapStorePayload(res);
+          if (committed && typeof committed === "object" && committed.tables) {
+            store = normalizeStore(committed);
+          }
+          writeLocalStore(store, { source: "gas", pendingSync: false });
+          emitChanged({ data: cloneStore(store), synced: true });
+        }
+      });
+    }
+    return Promise.resolve(cloneStore(store));
+  }
+
+  async function syncFromGas() {
+    if (!global.CdxGasSync || typeof global.CdxGasSync.loadWithCache !== "function") {
+      return cloneStore(store);
+    }
+    const synced = await global.CdxGasSync.loadWithCache({
+      cacheKey: STORAGE_KEY,
+      action: GAS_GET_ACTION,
+      fallbackData: cloneStore(store),
+      onCached: (cachedVal) => {
+        const parsed = unwrapStorePayload(cachedVal);
+        if (parsed && parsed.tables) {
+          store = normalizeStore(parsed);
+          emitChanged({ data: cloneStore(store), fromCache: true });
+        }
+      },
+      onSynced: (freshVal) => {
+        const parsed = unwrapStorePayload(freshVal);
+        if (parsed && parsed.tables) {
+          store = normalizeStore(parsed);
+          writeLocalStore(store, { source: "gas", pendingSync: false });
+          emitChanged({ data: cloneStore(store), synced: true });
         }
       }
     });
-
-    window.addEventListener("cdx:meeting-prep-changed", () => {
-      if (!openPickerKey) {
-        renderPrepSection();
-      }
-    });
-
-    window.addEventListener("cdx:org-structure-changed", () => {
-      renderPrepSection();
-    });
+    const parsedFinal = unwrapStorePayload(synced);
+    if (parsedFinal && parsedFinal.tables) {
+      store = normalizeStore(parsedFinal);
+    }
+    return cloneStore(store);
   }
 
-  renderPrepSection();
-  bindPrepEvents();
-})();
+  const boot = readLocalStore();
+  if (boot) store = boot;
+
+  global.CdxMeetingPrep = {
+    getContext: function () {
+      return resolveActiveContext();
+    },
+    setSelectedMeeting: function (meetingId) {
+      const next = cloneStore(store);
+      next.selectedMeetingId = String(meetingId || "AUTO").trim() || "AUTO";
+      store = next;
+      writeLocalStore(store, { pendingSync: false });
+      emitChanged({ data: cloneStore(store) });
+      return resolveActiveContext();
+    },
+    toggleItemDone: function (stageId, itemId, done) {
+      const ctx = resolveActiveContext();
+      const next = cloneStore(store);
+      const wf = normalizeWorkflow(next.tables[ctx.tableKey], ctx.meeting && ctx.meeting.isCommittee ? "COMMITTEE" : "PLENARY");
+      const stage = wf.stages.find((s) => s.id === stageId);
+      const target = stage && stage.items.find((it) => it.id === itemId);
+      if (target) target.done = Boolean(done);
+      next.tables[ctx.tableKey] = wf;
+      return commitStore(next);
+    },
+    updateAssignee: function (stageId, itemId, assignee) {
+      const ctx = resolveActiveContext();
+      const next = cloneStore(store);
+      const wf = normalizeWorkflow(next.tables[ctx.tableKey], ctx.meeting && ctx.meeting.isCommittee ? "COMMITTEE" : "PLENARY");
+      const stage = wf.stages.find((s) => s.id === stageId);
+      const target = stage && stage.items.find((it) => it.id === itemId);
+      if (target) target.assignee = String(assignee || "").trim();
+      next.tables[ctx.tableKey] = wf;
+      return commitStore(next);
+    },
+    addStep: function (stageId, payload) {
+      const p = payload && typeof payload === "object" ? payload : {};
+      const text = String(p.text || "").trim();
+      if (!text) return Promise.resolve(cloneStore(store));
+
+      const ctx = resolveActiveContext();
+      const next = cloneStore(store);
+      const wf = normalizeWorkflow(next.tables[ctx.tableKey], ctx.meeting && ctx.meeting.isCommittee ? "COMMITTEE" : "PLENARY");
+      const stage = wf.stages.find((s) => s.id === stageId) || wf.stages[0];
+      const stepNo = stage.items.length + 1;
+      stage.items.push(
+        normalizeItem(
+          {
+            id: `${stage.id}-${Date.now()}`,
+            stepLabel: String(p.stepLabel || "").trim() || toChineseStep(stepNo),
+            text,
+            assignee: String(p.assignee || "").trim(),
+            done: false
+          },
+          stage.items.length
+        )
+      );
+      next.tables[ctx.tableKey] = wf;
+      return commitStore(next);
+    },
+    removeStep: function (stageId, itemId) {
+      const ctx = resolveActiveContext();
+      const next = cloneStore(store);
+      const wf = normalizeWorkflow(next.tables[ctx.tableKey], ctx.meeting && ctx.meeting.isCommittee ? "COMMITTEE" : "PLENARY");
+      const stage = wf.stages.find((s) => s.id === stageId);
+      if (stage) {
+        stage.items = stage.items
+          .filter((it) => it.id !== itemId)
+          .map((it, idx) => Object.assign({}, it, { stepLabel: toChineseStep(idx + 1) }));
+      }
+      next.tables[ctx.tableKey] = wf;
+      return commitStore(next);
+    },
+    resetCurrentTable: function () {
+      const ctx = resolveActiveContext();
+      const next = cloneStore(store);
+      const mode = ctx.meeting && ctx.meeting.isCommittee ? "COMMITTEE" : "PLENARY";
+      next.tables[ctx.tableKey] = normalizeWorkflow(null, mode);
+      return commitStore(next);
+    },
+    uploadToGas: function () {
+      return commitStore(store, { syncGas: true, emit: true });
+    },
+    syncFromGas: syncFromGas
+  };
+
+  if (typeof global.setTimeout === "function") {
+    global.setTimeout(() => {
+      syncFromGas().catch(() => {});
+    }, 0);
+  }
+})(window);
