@@ -11,6 +11,27 @@
       .replace(/"/g, "&quot;");
   }
 
+  function extractThreeDigitClassCode(label) {
+    const str = String(label || "").trim();
+    const match = /(?:^|[^\d])([1-9]\d{2})(?!\d)/.exec(str);
+    return match ? Number(match[1]) : null;
+  }
+
+  function compareAssigneeSort(a, b) {
+    const nameA = String(a || "").trim();
+    const nameB = String(b || "").trim();
+    const classA = extractThreeDigitClassCode(nameA);
+    const classB = extractThreeDigitClassCode(nameB);
+
+    if (classA !== null && classB !== null) {
+      if (classA !== classB) return classA - classB;
+      return nameA.localeCompare(nameB, "zh-Hant");
+    }
+    if (classA !== null) return -1;
+    if (classB !== null) return 1;
+    return nameA.localeCompare(nameB, "zh-Hant");
+  }
+
   function extractConcurrentList(member) {
     if (!member) return [];
     if (Array.isArray(member.concurrentList)) {
@@ -112,7 +133,12 @@
       );
     }
 
-    return Array.from(groupsMap.values());
+    return Array.from(groupsMap.values())
+      .map((grp) => ({
+        label: grp.label,
+        members: grp.members.slice().sort(compareAssigneeSort)
+      }))
+      .sort((a, b) => compareAssigneeSort(a.label, b.label));
   }
 
   function parseAssigneeList(rawVal) {
@@ -132,7 +158,7 @@
     } else {
       list.push(target);
     }
-    return list.join("、");
+    return list.sort(compareAssigneeSort).join("、");
   }
 
   function formatMeetingOptionLabel(m) {
