@@ -1,10 +1,34 @@
-/* Councildex GAS 同步核心：暫存先出、背景更新、樂觀寫入與佇列重試 */
+/* Councildex GAS 同步核心：暫存先出、背景更新、樂觀寫入防回退與佇列重試 */
 (function (global) {
   const DEFAULT_ENDPOINT_URL =
-    "https://script.google.com/macros/s/AKfycbz6z5ii1R-yD4XC0jxO7rIwsgntyYTzscoq3B8WNe9HyiKNCYh5Fju9Imc-eoaqXhVwyg/exec";
+    "https://script.google.com/macros/s/AKfycbwSM93F_kgCCtMhK1nIiIMZd-4QSwOiWLHY1EF0HYxLMDeeHQ258htc6935NJNMsdSiqA/exec";
 
   let endpointUrl = DEFAULT_ENDPOINT_URL;
   let isFlushingQueue = false;
+
+  const keyMutationState = new Map();
+
+  function getKeyState(cacheKey) {
+    const key = String(cacheKey || "__default__");
+    if (!keyMutationState.has(key)) {
+      keyMutationState.set(key, {
+        latestVersion: 0,
+        inflightCount: 0,
+        chain: Promise.resolve()
+      });
+    }
+    return keyMutationState.get(key);
+  }
+
+  function hasInflightMutation(cacheKey) {
+    if (cacheKey) {
+      return getKeyState(cacheKey).inflightCount > 0;
+    }
+    for (const st of keyMutationState.values()) {
+      if (st.inflightCount > 0) return true;
+    }
+    return false;
+  }
 
   function configure(options = {}) {
     if (typeof options.endpointUrl === "string") {
@@ -139,12 +163,16 @@
 
     if (hasCachedData && typeof onCached === "function") {
       onCached(normalizedCachedData, Object.assign({}, cached, { data: normalizedCachedData }));
-      updateStatusBadge("暫存已載入 · 背景同步中", "syncing");
+      if (!hasInflightMutation()) {
+        updateStatusBadge("暫存已載入 · 背景同步中", "syncing");
+      }
     } else if (fallbackData !== null && typeof onCached === "function") {
       const normalizedFallback = sanitizeSyncedData(cacheKey, fallbackData);
       onCached(normalizedFallback, { data: normalizedFallback, source: "fallback", pendingSync: false });
-      updateStatusBadge("本機示範資料 · 背景同步中", "demo");
-    } else {
+      if (!hasInflightMutation()) {
+        updateStatusBadge("本機示範資料 · 背景同步中", "demo");
+      }
+    } else if (!hasInflightMutation()) {
       updateStatusBadge("載入中...", "syncing");
     }
 
@@ -153,38 +181,53 @@
     try {
       const rawFreshData = await remoteFetch(action, params);
       const freshData = sanitizeSyncedData(cacheKey, rawFreshData);
-      const existingData = hasCachedData
-        ? normalizedCachedData
-        : fallbackData !== null
-          ? sanitizeSyncedData(cacheKey, fallbackData)
-          : null;
+      const latestRecord = store ? store.read(cacheKey) : null;
+      const latestLocalData =
+        latestRecord && latestRecord.data !== undefined && latestRecord.data !== null
+          ? sanitizeSyncedData(cacheKey, latestRecord.data)
+          : hasCachedData
+            ? normalizedCachedData
+            : fallbackData !== null
+              ? sanitizeSyncedData(cacheKey, fallbackData)
+              : null;
+
       const effectiveData =
-        freshData === null || freshData === undefined || shouldKeepExistingArray(existingData, freshData)
-          ? existingData
+        freshData === null || freshData === undefined || shouldKeepExistingArray(latestLocalData, freshData)
+          ? latestLocalData
           : freshData;
 
-      if (store && effectiveData !== undefined && effectiveData !== null) {
-        const shouldMarkGas = effectiveData === freshData;
-        store.write(cacheKey, effectiveData, {
-          source: shouldMarkGas ? "gas" : cached ? cached.source || "cache" : "fallback",
-          pendingSync: false
-        });
+      const isMutationActive = hasInflightMutation(cacheKey);
+      const hasPendingLocal = Boolean(latestRecord && latestRecord.pendingSync);
+
+      if (!isMutationActive && !hasPendingLocal) {
+        if (store && effectiveData !== undefined && effectiveData !== null) {
+          const shouldMarkGas = effectiveData === freshData;
+          store.write(cacheKey, effectiveData, {
+            source: shouldMarkGas ? "gas" : cached ? cached.source || "cache" : "fallback",
+            pendingSync: false
+          });
+        }
+
+        if (!hasInflightMutation()) {
+          updateStatusBadge("雲端已同步", "synced");
+        }
+        if (typeof onSynced === "function" && effectiveData !== undefined && effectiveData !== null) {
+          onSynced(effectiveData);
+        }
       }
 
-      updateStatusBadge("雲端已同步", "synced");
-      if (typeof onSynced === "function" && effectiveData !== undefined && effectiveData !== null) {
-        onSynced(effectiveData);
-      }
-      if (store && store.getQueue().length > 0) {
+      if (store && store.getQueue().length > 0 && !hasInflightMutation()) {
         flushQueue();
       }
       return effectiveData;
     } catch (err) {
       const hasLocal = hasCachedData || fallbackData !== null;
-      if (err && err.message === "GAS_ENDPOINT_NOT_CONFIGURED") {
-        updateStatusBadge(hasLocal ? "暫存模式（未綁定 GAS）" : "未綁定 GAS", "cache");
-      } else {
-        updateStatusBadge(hasLocal ? "沿用暫存（背景同步失敗）" : "同步失敗", "error");
+      if (!hasInflightMutation()) {
+        if (err && err.message === "GAS_ENDPOINT_NOT_CONFIGURED") {
+          updateStatusBadge(hasLocal ? "暫存模式（未綁定 GAS）" : "未綁定 GAS", "cache");
+        } else {
+          updateStatusBadge(hasLocal ? "沿用暫存（背景同步失敗）" : "同步失敗", "error");
+        }
       }
       if (typeof onError === "function") {
         onError(err);
@@ -195,7 +238,7 @@
     }
   }
 
-  async function mutateOptimistic(options = {}) {
+  function mutateOptimistic(options = {}) {
     const {
       cacheKey,
       action,
@@ -208,6 +251,10 @@
 
     const store = global.CdxCacheStore;
     const loader = global.CdxLoadingBar;
+    const keyState = getKeyState(cacheKey);
+    const myVersion = ++keyState.latestVersion;
+    keyState.inflightCount += 1;
+
     const currentRecord = store ? store.read(cacheKey) : null;
     const currentData = currentRecord ? sanitizeSyncedData(cacheKey, currentRecord.data) : null;
 
@@ -228,36 +275,62 @@
       ? store.enqueueMutation({ cacheKey, action, payload })
       : { id: null, action, payload };
 
-    updateStatusBadge("待同步寫入", "pending");
+    updateStatusBadge("同步寫入中...", "pending");
     if (loader) loader.start();
 
-    try {
-      const result = await remoteMutate(action, payload);
-      if (store && queuedItem.id) {
-        store.dequeueMutation(queuedItem.id);
+    const runTask = keyState.chain.then(async () => {
+      try {
+        const result = await remoteMutate(action, payload);
+        if (store && queuedItem.id) {
+          store.dequeueMutation(queuedItem.id);
+        }
+
+        const isLatest = myVersion === keyState.latestVersion;
+        if (isLatest) {
+          const latestRecord = store ? store.read(cacheKey) : null;
+          const latestData =
+            latestRecord && latestRecord.data !== undefined
+              ? sanitizeSyncedData(cacheKey, latestRecord.data)
+              : nextData;
+
+          if (store && latestData !== undefined) {
+            store.write(cacheKey, latestData, { source: "gas", pendingSync: false });
+          }
+
+          if (typeof onCommitted === "function") {
+            onCommitted(result, latestData);
+          }
+        }
+
+        if (!hasInflightMutation()) {
+          const remainingQueue = store ? store.getQueue().length : 0;
+          updateStatusBadge(
+            remainingQueue > 0 ? "尚有待同步項目" : "已寫入雲端",
+            remainingQueue > 0 ? "pending" : "synced"
+          );
+        }
+        return { ok: true, result, data: nextData };
+      } catch (err) {
+        if (!hasInflightMutation()) {
+          updateStatusBadge("已存暫存 · 待重試", "pending");
+        }
+        if (typeof onQueued === "function") {
+          onQueued(err, queuedItem, nextData);
+        }
+        return { ok: false, error: err, queued: queuedItem, data: nextData };
+      } finally {
+        keyState.inflightCount = Math.max(0, keyState.inflightCount - 1);
+        if (loader) loader.done();
       }
-      if (store && nextData !== undefined) {
-        store.write(cacheKey, nextData, { source: "gas", pendingSync: false });
-      }
-      updateStatusBadge("已寫入雲端", "synced");
-      if (typeof onCommitted === "function") {
-        onCommitted(result, nextData);
-      }
-      return { ok: true, result, data: nextData };
-    } catch (err) {
-      updateStatusBadge("已存暫存 · 待重試", "pending");
-      if (typeof onQueued === "function") {
-        onQueued(err, queuedItem, nextData);
-      }
-      return { ok: false, error: err, queued: queuedItem, data: nextData };
-    } finally {
-      if (loader) loader.done();
-    }
+    });
+
+    keyState.chain = runTask.catch(() => {});
+    return runTask;
   }
 
   async function flushQueue() {
     const store = global.CdxCacheStore;
-    if (!store || !endpointUrl || isFlushingQueue) return;
+    if (!store || !endpointUrl || isFlushingQueue || hasInflightMutation()) return;
 
     const queue = store.getQueue();
     if (!queue.length) return;
@@ -277,10 +350,12 @@
         }
       }
       const remaining = store.getQueue();
-      updateStatusBadge(
-        remaining.length > 0 ? "尚有待同步項目" : "雲端已同步",
-        remaining.length > 0 ? "pending" : "synced"
-      );
+      if (!hasInflightMutation()) {
+        updateStatusBadge(
+          remaining.length > 0 ? "尚有待同步項目" : "雲端已同步",
+          remaining.length > 0 ? "pending" : "synced"
+        );
+      }
     } finally {
       isFlushingQueue = false;
       if (loader) loader.done();
