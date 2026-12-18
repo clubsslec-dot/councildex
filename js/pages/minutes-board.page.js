@@ -14,7 +14,9 @@
       meetingDate: "2026-10-08",
       meetingDates: ["2026-10-08"],
       assignee: "林冠宇",
-      status: "PUBLISHED_EXTERNAL"
+      status: "PUBLISHED_EXTERNAL",
+      createdAt: "",
+      updatedAt: ""
     },
     {
       id: "min-15-02",
@@ -23,7 +25,9 @@
       meetingDate: "2026-10-12",
       meetingDates: ["2026-10-12", "2026-10-15"],
       assignee: "陳姿穎",
-      status: "CONFIRMED"
+      status: "CONFIRMED",
+      createdAt: "",
+      updatedAt: ""
     },
     {
       id: "min-15-03",
@@ -32,7 +36,9 @@
       meetingDate: "2026-10-29",
       meetingDates: ["2026-10-29"],
       assignee: "張哲瑋",
-      status: "UPLOADED_INTERNAL"
+      status: "UPLOADED_INTERNAL",
+      createdAt: "",
+      updatedAt: ""
     },
     {
       id: "min-15-04",
@@ -41,7 +47,9 @@
       meetingDate: "2026-11-14",
       meetingDates: ["2026-11-14"],
       assignee: "黃佩珊",
-      status: "IN_PROGRESS"
+      status: "IN_PROGRESS",
+      createdAt: "",
+      updatedAt: ""
     },
     {
       id: "min-15-05",
@@ -50,7 +58,9 @@
       meetingDate: "2026-12-04",
       meetingDates: ["2026-12-04"],
       assignee: "吳承翰",
-      status: "NOT_STARTED"
+      status: "NOT_STARTED",
+      createdAt: "",
+      updatedAt: ""
     }
   ];
 
@@ -80,6 +90,18 @@
     const m = String(dateObj.getMonth() + 1).padStart(2, "0");
     const d = String(dateObj.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
+  }
+
+  function formatTimestampDisplay(rawTs) {
+    if (!rawTs) return "";
+    const d = rawTs instanceof Date ? rawTs : new Date(String(rawTs));
+    if (Number.isNaN(d.getTime())) return String(rawTs);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${y}/${m}/${day} ${hh}:${mm}`;
   }
 
   function normalizeMeetingDate(rawDate) {
@@ -197,9 +219,13 @@
     if (!row || typeof row !== "object") return row;
     const primaryNorm = normalizeMeetingDate(row.meetingDate);
     const dateList = normalizeDateList(row.meetingDates, primaryNorm);
+    const createdAt = row.createdAt || row.updatedAt || "";
+    const updatedAt = row.updatedAt || createdAt || "";
     return Object.assign({}, row, {
       meetingDate: dateList[0] || primaryNorm || "",
-      meetingDates: dateList
+      meetingDates: dateList,
+      createdAt,
+      updatedAt
     });
   }
 
@@ -734,6 +760,7 @@
     const primaryDate = activeDates[0] || "";
     const todayStr = formatDateISO(new Date());
     const cleanTitle = stripAssemblyWord(item.title);
+    const updatedText = formatTimestampDisplay(item.updatedAt);
 
     const typeOptions = optionTypes
       .map((tp) => {
@@ -808,7 +835,7 @@
           <div class="cdx-chip-row">${chipsHtml}</div>
         </div>
         <div class="cdx-edit-field--full cdx-minute-controls">
-          <span class="cdx-minute-meta">編號：${escapeHtml(item.id)}</span>
+          <span class="cdx-minute-meta">編號：${escapeHtml(item.id)}${updatedText ? ` · 更新：${escapeHtml(updatedText)}` : ""}</span>
           <div class="cdx-minute-actions">
             <button type="button" class="cdx-btn-secondary" data-action="cancel-edit" data-id="${escapeHtml(item.id)}">取消</button>
             <button type="submit" class="cdx-btn-primary" data-action="save-edit" data-id="${escapeHtml(item.id)}">儲存變更</button>
@@ -835,6 +862,13 @@
     const currentSt = window.CdxMinutesStatus.getByKeyOrLabel(item.status);
     const displayDate = formatMeetingDatesDisplay(item);
     const displayTitle = stripAssemblyWord(item.title);
+    const createdText = formatTimestampDisplay(item.createdAt);
+    const updatedText = formatTimestampDisplay(item.updatedAt);
+    const tsParts = [];
+    if (updatedText) tsParts.push(`更新：${updatedText}`);
+    if (createdText && createdText !== updatedText) tsParts.push(`建立：${createdText}`);
+    const tsSuffix = tsParts.length ? ` · ${tsParts.join(" · ")}` : "";
+
     const optionsHtml = allStatuses
       .map(
         (st) =>
@@ -847,7 +881,7 @@
         <div class="cdx-minute-top cdx-minute-top--safe">
           <div class="cdx-minute-main">
             <h3 class="cdx-minute-title">${escapeHtml(displayTitle)}</h3>
-            <div class="cdx-minute-meta cdx-minute-dates">會議日期：${escapeHtml(displayDate)}，編號：${escapeHtml(item.id)}</div>
+            <div class="cdx-minute-meta cdx-minute-dates">會議日期：${escapeHtml(displayDate)}，編號：${escapeHtml(item.id)}${escapeHtml(tsSuffix)}</div>
           </div>
           <div class="cdx-minute-badges cdx-minute-badges--nowrap">
             <span class="cdx-type-pill">${escapeHtml(typeBadgeText)}</span>
@@ -1132,6 +1166,7 @@
         );
         const primaryDate = combinedDates[0] || formatDateISO(new Date());
         const chosenAssignee = String(fd.get("assignee") || "").trim() || "未指派";
+        const nowIso = new Date().toISOString();
 
         const newItem = {
           id: `min-15-${sessionNo}-${Math.floor(Math.random() * 90 + 10)}`,
@@ -1140,7 +1175,9 @@
           meetingDate: primaryDate,
           meetingDates: combinedDates,
           assignee: chosenAssignee,
-          status: chosenStatus
+          status: chosenStatus,
+          createdAt: nowIso,
+          updatedAt: nowIso
         };
 
         createPanelOpen = false;
@@ -1309,6 +1346,7 @@
           rawDateVal
         );
         const primaryDate = combinedDates[0] || (rawDateVal ? normalizeMeetingDate(rawDateVal) : "");
+        const nowIso = new Date().toISOString();
 
         const patch = {
           title: stripAssemblyWord(String(formData.get("title") || "").trim()) || "未命名會議",
@@ -1316,14 +1354,19 @@
           status: String(formData.get("status") || "NOT_STARTED"),
           meetingDate: primaryDate,
           meetingDates: combinedDates,
-          assignee: String(formData.get("assignee") || "").trim() || "未指派"
+          assignee: String(formData.get("assignee") || "").trim() || "未指派",
+          updatedAt: nowIso
         };
 
         editingId = null;
         editDraftDates = [];
         persistMutation("updateMinuteItem", { id: targetId, ...patch }, (currentData) => {
           const base = Array.isArray(currentData) ? currentData : items;
-          return base.map((row) => (row.id === targetId ? { ...row, ...patch } : row));
+          return base.map((row) => {
+            if (row.id !== targetId) return row;
+            const preservedCreatedAt = row.createdAt || row.updatedAt || nowIso;
+            return { ...row, ...patch, createdAt: preservedCreatedAt, updatedAt: nowIso };
+          });
         });
       });
 
@@ -1337,10 +1380,20 @@
 
         const targetId = target.dataset.id;
         const nextStatus = target.value;
+        const nowIso = new Date().toISOString();
 
         persistMutation("updateMinuteStatus", { id: targetId, status: nextStatus }, (currentData) => {
           const base = Array.isArray(currentData) ? currentData : items;
-          return base.map((row) => (row.id === targetId ? { ...row, status: nextStatus } : row));
+          return base.map((row) => {
+            if (row.id !== targetId) return row;
+            const preservedCreatedAt = row.createdAt || row.updatedAt || nowIso;
+            return {
+              ...row,
+              status: nextStatus,
+              createdAt: preservedCreatedAt,
+              updatedAt: nowIso
+            };
+          });
         });
       });
     }
