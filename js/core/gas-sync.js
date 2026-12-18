@@ -66,8 +66,12 @@
     }
     return data.map((row) => {
       if (!row || typeof row !== "object") return row;
+      const createdAt = row.createdAt || row.updatedAt || "";
+      const updatedAt = row.updatedAt || createdAt || "";
       return Object.assign({}, row, {
-        meetingDate: normalizeDateString(row.meetingDate)
+        meetingDate: normalizeDateString(row.meetingDate),
+        createdAt,
+        updatedAt
       });
     });
   }
