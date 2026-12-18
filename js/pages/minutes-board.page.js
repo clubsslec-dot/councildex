@@ -217,9 +217,7 @@
   }
 
   function shortenTypeText(text) {
-    return stripAssemblyWord(text || "")
-      .replace(/常務委員會/g, "常委會")
-      .trim();
+    return stripAssemblyWord(text || "").trim();
   }
 
   function escapeHtml(value) {
@@ -302,7 +300,7 @@
         ? window.CdxMeetingTypes.getCategories({ includeInactive: true })
         : [
             { key: "PLENARY_ASSEMBLY", label: "議事會務" },
-            { key: "STANDING_COMMITTEE", label: "常委會" }
+            { key: "STANDING_COMMITTEE", label: "常務委員會" }
           ];
 
     const normalized = baseCats.map((cat) => {
